@@ -102,3 +102,17 @@ Link fisso da aprire sul telefono:
 - **Tornare indietro**: tasto Indietro del telefono (anche nella PWA) chiude finestre e passi; check-in con «Annulla»; «Annulla avvio» finché non hai segnato nessuna serie.
 - **Dieta**: togli un alimento solo per quel giorno (✕) e **scambia pranzo e cena**.
 File nuovo: `coachCues.js`.
+
+## Fulcro 4.0 — versione definitiva (movimento)
+Nessuna funzione nuova: la 4.0 chiude la base con un sistema di animazioni unico. Da qui in poi le novità sono extra (4.1, 4.2…) che non toccano la base.
+- **`motion.js`**: una sola "fisica" per tutta l'app (curve, durate, molla); solo transform/opacity, 60 fps, e con «riduci movimento» si salta allo stato finale.
+- **Apertura**: la leva che oscilla e trova l'equilibrio sul fulcro (una volta per sessione, tocca per saltarla).
+- **Navigazione**: le sezioni scorrono di lato nella direzione della barra; le card entrano a cascata; i numeri dei riepiloghi salgono.
+- **Pannelli**: si aprono crescendo dal punto che hai toccato e si chiudono scivolando.
+- **Serie fatta**: la spunta si disegna, la riga lampeggia, tocco aptico leggero (nativo nell'APK).
+- **Record in diretta**: se la serie batte il tuo meglio (1RM stimato, carico, rep o volume) → badge «Record», particelle e vibrazione di successo.
+- **Recupero**: anello che si svuota, cifre che scattano, ultimi 10 secondi in ciano con battito, verde a fine recupero.
+- **Fine allenamento a palco**: medaglia con la molla, numeri che salgono, record che esplodono.
+- **Progressi**: calendario che si accende a cascata, linee che si disegnano, barre che crescono.
+- **Tecnica**: lo scheletro si traccia articolazione per articolazione quando arriva l'analisi.
+File nuovo: `motion.js`.

@@ -517,7 +517,7 @@ function recompute(isNew = false) {
     fps: m.fps, aspect: m.width / m.height, profile: setup.profile, brightness: m.brightness, window: win, heightCm: getHeight(),
   });
   hud.setAnalysis(state.analysis);
-  if (isNew) { state.traceId = null; hud.pastGhost = null; }
+  if (isNew) { state.traceId = null; hud.pastGhost = null; hud.playReveal(); }
   storeTraceSoon();
   buildRecord(isNew);
   renderReport();

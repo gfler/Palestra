@@ -2,6 +2,7 @@
 // Il testo dell'utente passa sempre da textContent, mai da innerHTML.
 
 import { holdToConfirm } from './kokonut.js';
+import { sheetIn, sheetOut } from './motion.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -99,14 +100,19 @@ export function openSheet({ title, content, foot, onClose, wide = false }) {
   const dlg = h('dialog', { class: `sheet${wide ? ' sheet-wide' : ''}`, 'aria-label': title },
     h('div', { class: 'sheet-head' },
       h('h2', {}, title),
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Chiudi', onclick: () => dlg.close() }, icon('close'))),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Chiudi', onclick: () => softClose() }, icon('close'))),
     body,
     foot ? h('div', { class: 'sheet-foot' }, foot) : null);
+  let closing = false;
+  // chiusura morbida: il pannello scende e sfuma, poi si chiude davvero
+  const softClose = () => { if (closing || !dlg.open) return; closing = true; sheetOut(dlg).then(() => { if (dlg.open) dlg.close(); }); };
   dlg.addEventListener('close', () => { dlg.remove(); if (onClose) onClose(); });
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) softClose(); });
   document.body.append(dlg);
+  dlg.classList.add('fx');
   dlg.showModal();
-  return { el: dlg, body, close: () => { if (dlg.open) dlg.close(); } };
+  sheetIn(dlg);
+  return { el: dlg, body, close: softClose };
 }
 
 /** Conferma tenendo premuto (Hold Button di Kokonut UI, portato in kokonut.js). */

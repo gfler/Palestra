@@ -588,8 +588,7 @@ body { background: radial-gradient(110% 38% at 50% -6%, rgba(255, 181, 71, 0.075
 .btn-sm { min-height: 44px; padding: 0 16px; font-size: 15px; border-radius: 12px; }
 
 /* viste */
-.view:not([hidden]) { animation: view-in .2s var(--ease); }
-@keyframes view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* ingresso delle viste: gestito da motion.js (viewIn), che conosce la direzione */
 
 /* barra a schede: indicatore sul bordo alto */
 .tabbar button { font-size: 12px; letter-spacing: 0.01em; }
@@ -1223,8 +1222,7 @@ button.cal-d { font-weight: 500; color: var(--amber-ink); }
 .toast[data-kind="error"] { border-color: rgba(229, 72, 77, 0.5); }
 
 /* ---------- movimento: una curva, niente cicli senza motivo ---------- */
-.view:not([hidden]) { animation: view-in 300ms var(--ease); }
-@keyframes view-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* ingresso delle viste: vedi motion.js */
 .coach-card, .deload-on { border-color: var(--line-2); }
 .ex-card.ss-start, .ex-card.ss-end { border-color: var(--line-2); }
 .hint-ss, .set-video, .cyc { color: var(--text-2); }
@@ -1299,3 +1297,80 @@ button.cal-d { font-weight: 500; color: var(--amber-ink); }
 .skip-btn { margin-top: 10px; width: 100%; }
 @keyframes mealSwap { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .meal.swapped { animation: none; } }
+
+/* =====================================================================
+   Fulcro 4.0 — movimento
+   Le animazioni "vive" stanno in motion.js; qui solo gli stati e i keyframe condivisi.
+   ===================================================================== */
+@keyframes view-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+dialog.sheet.fx[open] { animation: none; }
+
+/* splash: leva in equilibrio sul fulcro */
+.splash { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 6px; background: var(--ink); }
+.splash-svg { width: 168px; height: auto; overflow: visible; }
+.splash-name { font: 600 26px/1 var(--font-ui); letter-spacing: -0.02em; color: var(--text); }
+
+/* particelle dei record */
+.fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 90; overflow: hidden; }
+.fx-p { position: absolute; width: 8px; height: 8px; border-radius: 50%; will-change: transform, opacity; }
+.fx-p.fx-bar { width: 5px; height: 12px; border-radius: 2px; }
+
+/* serie appena fatta: la spunta si disegna */
+.set-row.just-done .set-ok .ico path, .set-row.just-done .set-ok .ico polyline { stroke-dasharray: 30; stroke-dashoffset: 30; animation: tick-draw 420ms var(--ease) 60ms forwards; }
+@keyframes tick-draw { to { stroke-dashoffset: 0; } }
+.set-row.just-done .set-ok { animation: tick-spring 520ms var(--ease) both; }
+@keyframes tick-spring { 0% { transform: scale(0.7); } 45% { transform: scale(1.12); } 70% { transform: scale(0.97); } 100% { transform: none; } }
+
+/* recupero: anello che si svuota */
+.restbar { grid-template-columns: auto 1fr auto; align-items: center; }
+.rest-ring { position: relative; width: 56px; height: 56px; flex: none; }
+.rest-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.rest-ring .rr-bg { fill: none; stroke: var(--deep, #0D0D0D); stroke-width: 5; }
+.rest-ring .rr-fg { fill: none; stroke: var(--amber); stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset 250ms linear, stroke 300ms var(--ease); }
+.rest-ring .rr-ico { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+.rest-ring .rr-ico .ico { width: 20px; height: 20px; }
+.restbar .rest-track { display: none; }
+.restbar[data-state="last"] .rr-fg { stroke: var(--cyan); }
+.restbar[data-state="last"] .rest-time { color: var(--cyan); }
+.restbar[data-state="last"] .rest-ring { animation: ring-beat 1s var(--ease) infinite; }
+@keyframes ring-beat { 0%, 100% { transform: none; } 12% { transform: scale(1.08); } 30% { transform: none; } }
+.restbar[data-state="done"] .rr-fg { stroke: var(--good); }
+.restbar[data-state="done"] .rr-ico { color: var(--good); }
+.restbar[data-state="done"] .rest-ring { animation: tick-spring 520ms var(--ease) both; }
+.rest-time.rt-tick { animation: digit-tick 260ms var(--ease); }
+@keyframes digit-tick { from { transform: translateY(-4px); opacity: .55; } to { transform: none; opacity: 1; } }
+
+/* record in diretta durante la serie */
+.pr-flag { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 4px 48px; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: var(--amber); color: var(--amber-ink); font: 700 11px/1.6 var(--font-ui); letter-spacing: .04em; text-transform: uppercase; animation: tick-spring 600ms var(--ease) both; }
+
+/* fine allenamento a palco */
+.finish-hero { display: grid; justify-items: center; gap: 4px; padding: 6px 0 10px; text-align: center; }
+.finish-medal { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #FFD38A, var(--amber) 60%, #C9821C); color: var(--amber-ink); box-shadow: 0 10px 30px -10px rgba(255, 181, 71, .8); }
+.finish-medal .ico { width: 30px; height: 30px; stroke-width: 2.6; }
+.finish-hero b { font: 600 20px/1.2 var(--font-ui); }
+
+/* calendario: celle a cascata */
+.cal-grid .cal-d { animation: cal-in 420ms var(--ease) both; animation-delay: calc(var(--i, 0) * 14ms); }
+@keyframes cal-in { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+.cal-grid .cal-d.out { animation: none; }
+
+/* grafici: le barre crescono dal basso */
+.g-bar { transform-box: fill-box; transform-origin: 50% 100%; }
+.g-dot { transform-box: fill-box; transform-origin: center; }
+
+/* pressione: ogni bottone risponde con una piccola molla */
+.btn, .chip-btn, .icon-btn, .set-ok, .day-btn, .wo-item, .tabbar button { transition: transform 160ms var(--ease), background-color 200ms var(--ease), border-color 200ms var(--ease); }
+.btn:active, .chip-btn:active, .icon-btn:active, .day-btn:active, .wo-item:active { transform: scale(0.97); }
+.tabbar button:active .ico { transform: scale(0.88); }
+.tabbar button .ico { transition: transform 260ms var(--ease); }
+.tabbar button.on .ico { transform: translateY(-1px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-grid .cal-d, .restbar[data-state] .rest-ring, .set-row.just-done .set-ok, .pr-flag { animation: none !important; }
+  .set-row.just-done .set-ok .ico path, .set-row.just-done .set-ok .ico polyline { stroke-dashoffset: 0; animation: none; }
+}
+.hbar-t i { transform-origin: 0 50%; animation: hbar-grow 700ms var(--ease) both; }
+.hbar:nth-child(2) .hbar-t i { animation-delay: 40ms; } .hbar:nth-child(3) .hbar-t i { animation-delay: 80ms; } .hbar:nth-child(4) .hbar-t i { animation-delay: 120ms; }
+.hbar:nth-child(5) .hbar-t i { animation-delay: 160ms; } .hbar:nth-child(n+6) .hbar-t i { animation-delay: 200ms; }
+@keyframes hbar-grow { from { transform: scaleX(0); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .hbar-t i { animation: none; } }

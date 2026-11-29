@@ -123,3 +123,16 @@ export async function buzz(pattern = [220, 90, 220]) {
   }
   try { navigator.vibrate && navigator.vibrate(pattern); } catch { /* ignora */ }
 }
+
+/** Tocco aptico leggero (serie fatta, record): impatto nativo nell'APK, impulso breve nel browser. */
+export async function tap(kind = 'light') {
+  if (isNative()) {
+    try {
+      const H = await plugin('Haptics');
+      if (kind === 'success') { await H.notification({ type: 'SUCCESS' }); return; }
+      await H.impact({ style: kind === 'medium' ? 'MEDIUM' : 'LIGHT' });
+    } catch { /* ignora */ }
+    return;
+  }
+  try { navigator.vibrate && navigator.vibrate(kind === 'success' ? [30, 50, 60] : kind === 'medium' ? 26 : 14); } catch { /* ignora */ }
+}

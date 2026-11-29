@@ -9,7 +9,8 @@ import { openExercise, pickExercise, analyze } from './exDetail.js';
 import { thumb } from './exDetail.js';
 import * as sheets from './sheetsSync.js';
 import * as C from './coach.js';
-import { scheduleRest, cancelRest, notifyRestDone, buzz, shareBlob } from './native.js';
+import { scheduleRest, cancelRest, notifyRestDone, buzz, tap, shareBlob } from './native.js';
+import { burst, flash, pop, countKpis, stagger } from './motion.js';
 import { renderWorkoutImage } from './shareCard.js';
 import { openCheckin, applyCheckin } from './checkin.js';
 import { openCoach } from './viewCoach.js';
@@ -58,9 +59,36 @@ function releaseScreen() { try { if (wake) wake.release(); } catch { /* ignora *
 
 let restBar = null, tickId = null, firedFor = 0;
 
+const RING_C = 2 * Math.PI * 24; // circonferenza dell'anello (r = 24)
+function ringEl() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const wrap = h('div', { class: 'rest-ring', 'aria-hidden': 'true' });
+  const sv = document.createElementNS(NS, 'svg'); sv.setAttribute('viewBox', '0 0 56 56');
+  const bg = document.createElementNS(NS, 'circle'); bg.setAttribute('class', 'rr-bg');
+  const fg = document.createElementNS(NS, 'circle'); fg.setAttribute('class', 'rr-fg');
+  for (const c of [bg, fg]) { c.setAttribute('cx', '28'); c.setAttribute('cy', '28'); c.setAttribute('r', '24'); }
+  fg.setAttribute('stroke-dasharray', String(RING_C)); fg.setAttribute('stroke-dashoffset', '0');
+  sv.append(bg, fg);
+  wrap.append(sv, h('span', { class: 'rr-ico' }, icon('timer', 20)));
+  return wrap;
+}
+function setRing(bar, frac) {
+  const fg = bar.querySelector('.rr-fg');
+  if (fg) fg.setAttribute('stroke-dashoffset', String(RING_C * (1 - Math.max(0, Math.min(1, frac)))));
+}
+let lastShown = '';
+function showTime(bar, txt) {
+  const el = bar.querySelector('.rest-time');
+  if (el.textContent === txt) return;
+  el.textContent = txt;
+  if (lastShown) { el.classList.remove('rt-tick'); void el.offsetWidth; el.classList.add('rt-tick'); }
+  lastShown = txt;
+}
+
 function ensureRestBar() {
   if (restBar) return restBar;
   restBar = h('div', { class: 'restbar', id: 'restbar', hidden: true, role: 'timer', 'aria-live': 'off' },
+    ringEl(),
     h('div', { class: 'rest-main' },
       h('span', { class: 'rest-label' }, 'Recupero'),
       h('b', { class: 'rest-time' }, '0:00')),
@@ -107,16 +135,18 @@ function tick() {
   const left = (W.rest.endsAt - Date.now()) / 1000;
   bar.hidden = false;
   if (left > 0) {
-    bar.dataset.state = 'run';
+    bar.dataset.state = left <= 10 ? 'last' : 'run';
     bar.querySelector('.rest-label').textContent = W.rest.label || 'Recupero';
-    bar.querySelector('.rest-time').textContent = mmss(Math.ceil(left));
+    showTime(bar, mmss(Math.ceil(left)));
     bar.querySelector('.rest-track i').style.width = `${Math.max(0, Math.min(100, (1 - left / W.rest.total) * 100))}%`;
+    setRing(bar, left / W.rest.total); // l'anello si svuota man mano che il recupero passa
     return;
   }
   bar.dataset.state = 'done';
   bar.querySelector('.rest-label').textContent = 'Recupero finito';
-  bar.querySelector('.rest-time').textContent = '0:00';
+  showTime(bar, '0:00');
   bar.querySelector('.rest-track i').style.width = '100%';
+  setRing(bar, 1);
   if (firedFor !== W.rest.endsAt) {
     firedFor = W.rest.endsAt;
     beep();
@@ -445,6 +475,23 @@ function exerciseCard(W, ex, ei) {
   return card;
 }
 
+let justDone = null;
+
+/** Record battuto da questa serie rispetto allo storico salvato e alle serie già fatte oggi; null se non lo è. */
+function livePR(ex, s) {
+  if (!isWorking(s)) return null;
+  try {
+    const hist = exerciseHistory(store.getWorkouts(), exKey(ex.name));
+    if (!hist.length) return null; // prima volta: nessun confronto possibile
+    const today = ex.sets.filter((x) => x !== s && x.done && isWorking(x));
+    const prev = records(today.length ? hist.concat([{ sets: today }]) : hist);
+    const r = newRecords([s], prev)[0];
+    if (!r) return null;
+    const v = r.type === 'reps' ? `${r.value} rep` : `${fmtKg(Math.round(r.value * 10) / 10)} kg`;
+    return { label: r.label, text: v };
+  } catch { return null; }
+}
+
 function setRow(W, ex, ei, s, si, refresh, rebuild) {
   const row = h('div', { class: `set-row${s.done ? ' done' : ''}${s.hl && !s.done ? ' sug-up' : ''}`, dataset: { type: s.type } });
   const typeBtn = h('button', { class: 'set-n', type: 'button', 'aria-label': `Tipo serie ${si + 1}: tocca per cambiare`, onclick: () => {
@@ -471,6 +518,7 @@ function setRow(W, ex, ei, s, si, refresh, rebuild) {
         if (next.reps == null) next.reps = s.reps;
       }
       store.saveActive();
+      justDone = { key: `${ei}:${si}`, pr: livePR(ex, s) };
       const isLast = si === ex.sets.length - 1 && ei === W.exercises.length - 1;
       const linkedFwd = ex.link && W.exercises[ei + 1];
       const pair = ei > 0 && W.exercises[ei - 1].link ? W.exercises[ei - 1] : null;
@@ -481,6 +529,21 @@ function setRow(W, ex, ei, s, si, refresh, rebuild) {
   } }, icon('check', 22));
   if (s.tech) row.classList.add('from-video');
   row.append(typeBtn, kg, reps, rir, ok);
+  if (justDone && justDone.key === `${ei}:${si}` && s.done) {
+    // serie appena segnata: la spunta si disegna, la riga lampeggia; se è un record, festa
+    const jd = justDone; justDone = null;
+    row.classList.add('just-done');
+    requestAnimationFrame(() => {
+      flash(row);
+      if (jd.pr) {
+        row.append(h('span', { class: 'pr-flag', title: jd.pr.label }, 'Record'));
+        burst(ok, { count: 22, spread: 110 });
+        tap('success');
+        toast(`Nuovo record · ${jd.pr.label}: ${jd.pr.text}`, 'ok', 4500);
+      } else tap('light');
+    });
+    setTimeout(() => row.classList.remove('just-done'), 900);
+  }
   if (s.tech) row.append(h('span', { class: 'set-video', title: 'Registrata dal video' }, icon('lens', 12), ` Video: ${s.tech.valid}/${s.tech.total} buone${s.tech.vel ? ` · ${String(s.tech.vel).replace('.', ',')} m/s` : ''}`));
   return row;
 }
@@ -591,9 +654,12 @@ async function finishWorkout() {
     return h('li', {}, h('b', {}, e.name), h('span', { class: 'muted' }, ` — ${s.text}`));
   });
 
-  openSheet({
+  const medal = h('div', { class: 'finish-medal' }, icon(prs.length ? 'bolt' : 'check', 30));
+  const fin = openSheet({
     title: 'Allenamento completato',
     content: [
+      h('div', { class: 'finish-hero' }, medal, h('b', {}, prs.length ? 'Giornata da record' : 'Fatto, ottimo lavoro'),
+        h('small', { class: 'muted' }, `${saved.dayName || 'Allenamento'} · ${fmtDayLong(saved.startedAt)}`)),
       h('div', { class: 'kpis kpis-3' },
         h('div', { class: 'kpi' }, h('b', {}, fmtDuration((new Date(saved.endedAt) - new Date(saved.startedAt)) / 1000)), h('small', {}, 'durata')),
         h('div', { class: 'kpi' }, h('b', {}, fmtNum(workoutVolume(saved))), h('small', {}, 'kg di volume')),
@@ -606,6 +672,14 @@ async function finishWorkout() {
     foot: h('button', { class: 'btn btn-primary', type: 'button', onclick: (e) => e.currentTarget.closest('dialog').close() }, 'Fatto'),
     onClose: () => render(),
   });
+  // a palco: medaglia con la molla, numeri che salgono, record che esplodono
+  pop(medal, { scale: 1.22, ms: 700 });
+  countKpis(fin.body, { delay: 260, step: 140 });
+  const prBox = fin.body.querySelector('.pr-box');
+  if (prBox) {
+    stagger(prBox.querySelectorAll('li'), { delay: 700, step: 120 });
+    setTimeout(() => { burst(medal, { count: 28, spread: 140 }); tap('success'); }, 520);
+  } else tap('medium');
   render();
 }
 

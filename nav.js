@@ -10,6 +10,7 @@ import { onAnalyzeTechnique, guessProfile } from './exDetail.js';
 import { loadDb } from './exdb.js';
 import { smoothTabs, autoSmooth } from './kokonut.js';
 import { saveTextFile, onBackButton, isNative } from './native.js';
+import { viewIn, splash } from './motion.js';
 
 const VIEWS = {
   train: { label: 'Allenamento', icon: 'dumbbell', el: '#v-train', render: renderTrain },
@@ -19,14 +20,19 @@ const VIEWS = {
   tech: { label: 'Tecnica', icon: 'lens', el: '#app', render: null },
 };
 let current = 'train';
+let booted = false;
 
-export function goto(view, { scroll = true } = {}) {
+export function goto(view, { scroll = true, animate = true } = {}) {
   if (!VIEWS[view]) view = 'train';
+  const keys = Object.keys(VIEWS);
+  const dir = view === current ? 0 : Math.sign(keys.indexOf(view) - keys.indexOf(current));
   current = view;
   for (const [k, v] of Object.entries(VIEWS)) { const el = $(v.el); if (el) el.hidden = k !== view; }
   document.body.dataset.view = view;
   $$('#tabbar button').forEach((b) => { const on = b.dataset.view === view; b.setAttribute('aria-current', on ? 'page' : 'false'); b.classList.toggle('on', on); });
   if (VIEWS[view].render) VIEWS[view].render();
+  if (animate && (dir !== 0 || !booted)) viewIn($(VIEWS[view].el), booted ? dir : 0);
+  booted = true;
   autoSmooth();
   try { localStorage.setItem('fulcro.view', view); } catch { /* ignora */ }
   if (scroll) window.scrollTo({ top: 0 });
@@ -54,7 +60,7 @@ function buildTabbar() {
   smoothTabs(bar, 'button', (b) => b.classList.contains('on'), { cls: 'ind-tab' });
 }
 
-const APP_VERSION = '3.7';
+const APP_VERSION = '4.0';
 
 function bindSettings() {
   const ver = $('#verLabel');
@@ -89,13 +95,14 @@ function bindSettings() {
       try {
         const res = store.importBackup(await f.text());
         toast(`Ripristino: ${res.workouts} allenamenti e ${res.programs} schede aggiunti`, 'ok', 5000);
-        goto(current, { scroll: false });
+        goto(current, { scroll: false, animate: false });
       } catch (e) { toast(e.message, 'error', 5000); }
     });
   }
 }
 
 function init() {
+  splash();
   buildTabbar();
   initTrain();
   initDiet();

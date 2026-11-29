@@ -53,6 +53,7 @@ export class HudRenderer {
     this._raf = 0;
     this._rvfc = 0;
     this._running = false;
+    this.reveal = 1; // 0..1: quanto dello scheletro è già tracciato (animazione d'ingresso)
     this._ro = new ResizeObserver(() => this.resize());
     this._ro.observe(canvas.parentElement);
     video.addEventListener('seeked', () => this.draw());
@@ -63,6 +64,19 @@ export class HudRenderer {
   }
 
   setAnalysis(a) { this.analysis = a; this.draw(); }
+
+  /** Lo scheletro si traccia articolazione per articolazione, dal busto verso le estremità (~0,8 s). */
+  playReveal(ms = 800) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { this.reveal = 1; this.draw(); return; }
+    const t0 = performance.now();
+    this.reveal = 0;
+    const step = (now) => {
+      this.reveal = Math.min(1, (now - t0) / ms);
+      if (!this._running) this.draw();
+      if (this.reveal < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
   setLayer(key, on) { this.layers[key] = on; this.draw(); }
 
   resize() {
@@ -236,13 +250,28 @@ export class HudRenderer {
   _segments(P, I, s, bad = []) {
     const sh = P(I.sh), hip = P(I.hip), kn = P(I.knee), an = P(I.ank), el = P(I.el), wr = P(I.wr), ft = P(I.foot);
     const col = (k) => (bad.includes(k) ? COLORS.bad : COLORS[k]);
-    this._line(sh, hip, col('torso'), s);
-    this._line(hip, kn, col('thigh'), s);
-    this._line(kn, an, col('shin'), s);
-    this._line(an, ft, col('shin'), s);
-    this._line(sh, el, col('arm'), s);
-    this._line(el, wr, col('arm'), s);
-    [sh, hip, kn, an, el, wr].forEach((p) => this._dot(p, s));
+    const R = this.reveal ?? 1;
+    if (R >= 1) {
+      this._line(sh, hip, col('torso'), s);
+      this._line(hip, kn, col('thigh'), s);
+      this._line(kn, an, col('shin'), s);
+      this._line(an, ft, col('shin'), s);
+      this._line(sh, el, col('arm'), s);
+      this._line(el, wr, col('arm'), s);
+      [sh, hip, kn, an, el, wr].forEach((p) => this._dot(p, s));
+      return;
+    }
+    // ingresso: ogni segmento parte quando il precedente è a metà; busto e braccio insieme
+    const segs = [[sh, hip, 'torso', 0], [hip, kn, 'thigh', 1], [kn, an, 'shin', 2], [an, ft, 'shin', 3], [sh, el, 'arm', 1], [el, wr, 'arm', 2]];
+    const ease = (k) => 1 - Math.pow(1 - k, 3);
+    const dots = new Set();
+    for (const [a, b, k, order] of segs) {
+      const p = ease(Math.max(0, Math.min(1, R * 3 - order * 0.6)));
+      if (p <= 0) continue;
+      this._line(a, { x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p }, col(k), s);
+      dots.add(a); if (p >= 1) dots.add(b);
+    }
+    dots.forEach((p) => this._dot(p, s));
   }
 
   _angles(a, P, I, f, s) {

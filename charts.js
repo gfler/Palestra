@@ -1,6 +1,7 @@
 // charts.js — grafici SVG scritti a mano (nessuna libreria): linea con selezione, barre, calendario, barre orizzontali.
 
 import { h, svg, fmtDay, fmtNum } from './dom.js';
+import { drawChart, stagger } from './motion.js';
 
 const W = 320;
 
@@ -73,6 +74,7 @@ export function lineChart(points, { unit = '', height = 190, markers = [], decim
   });
   pick(points.length - 1);
   wrap.append(s, caption);
+  drawChart(s);
   return wrap;
 }
 
@@ -96,6 +98,7 @@ export function barChart(items, { height = 150, unit = '' } = {}) {
     s.append(hit);
   });
   wrap.append(s, caption);
+  drawChart(s);
   return wrap;
 }
 

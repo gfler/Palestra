@@ -205,6 +205,7 @@ function calendarCard(workouts) {
       const level = list.length ? 1 + Math.min(2, Math.floor((vol / maxV) * 2.99)) : 0;
       cells.push(h(list.length ? 'button' : 'span', {
         class: `cal-d${list.length ? ' has l' + level : ''}${key === today ? ' today' : ''}`, type: list.length ? 'button' : null,
+        style: `--i:${lead + d - 1}`, // i giorni si accendono a cascata
         'aria-label': list.length ? `${d}: ${list.map((w) => w.dayName).join(', ')}` : String(d),
         onclick: list.length ? () => openDay(key, list) : null,
       }, h('span', {}, String(d)), list.length > 1 ? h('em', {}, '×' + list.length) : null));
