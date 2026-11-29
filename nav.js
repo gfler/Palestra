@@ -32,6 +32,20 @@ export function goto(view, { scroll = true } = {}) {
   if (scroll) window.scrollTo({ top: 0 });
 }
 
+/**
+ * Tasto «indietro» (Android o gesto del telefono): chiude la finestra aperta, poi il passaggio corrente
+ * della vista (le viste ascoltano l'evento «fulcro:back» e chiamano preventDefault se l'hanno gestito),
+ * poi torna ad Allenamento. Ritorna false solo quando non c'è più niente da chiudere.
+ */
+export function handleBack() {
+  const open = [...document.querySelectorAll('dialog[open]')].pop();
+  if (open) { open.close(); return true; }
+  const ev = new CustomEvent('fulcro:back', { cancelable: true, detail: { view: current } });
+  if (!window.dispatchEvent(ev)) return true;
+  if (current !== 'train') { goto('train'); return true; }
+  return false;
+}
+
 function buildTabbar() {
   const bar = $('#tabbar');
   bar.replaceChildren(...Object.entries(VIEWS).map(([k, v]) => h('button', {
@@ -40,7 +54,7 @@ function buildTabbar() {
   smoothTabs(bar, 'button', (b) => b.classList.contains('on'), { cls: 'ind-tab' });
 }
 
-const APP_VERSION = '3.6';
+const APP_VERSION = '3.7';
 
 function bindSettings() {
   const ver = $('#verLabel');
@@ -93,12 +107,18 @@ function init() {
   });
   bindSettings();
   // Android: «indietro» chiude prima finestre e pannelli, poi torna ad Allenamento, poi esce
-  onBackButton(() => {
-    const open = [...document.querySelectorAll('dialog[open]')].pop();
-    if (open) { open.close(); return true; }
-    if (current !== 'train') { goto('train'); return true; }
-    return false;
-  });
+  onBackButton(handleBack);
+  // Nel browser/PWA il tasto «indietro» del telefono fa la stessa cosa invece di chiudere l'app
+  if (!isNative()) {
+    try {
+      history.replaceState({ fulcro: 0 }, '');
+      history.pushState({ fulcro: 1 }, '');
+      window.addEventListener('popstate', () => {
+        if (handleBack()) history.pushState({ fulcro: 1 }, '');
+        else history.back();
+      });
+    } catch { /* history non disponibile */ }
+  }
   store.subscribe(() => { if (current !== 'tech') VIEWS[current].render(); });
 
   const saved = (() => { try { return localStorage.getItem('fulcro.view'); } catch { return null; } })();

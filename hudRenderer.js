@@ -2,6 +2,14 @@
 // Nessuna ricodifica: ogni frame legge i dati già calcolati per video.currentTime.
 
 import { SIDE_IDX, PROFILES, phaseLabel } from './biomechanics.js';
+import { repCue } from './coachCues.js';
+
+/** Zona ideale dell'angolo guida al fondo della rep (gradi), per il cuneo verde sull'articolazione. */
+const TARGETS = {
+  rdl: [{ joint: 'hip', lo: 75, hi: 95 }, { joint: 'knee', lo: 150, hi: 170 }],
+  squat: [{ joint: 'knee', lo: 60, hi: 110 }],
+  bench: [{ joint: 'elbow', lo: 55, hi: 95 }],
+};
 
 export const COLORS = {
   torso: '#B79CFF',
@@ -18,7 +26,9 @@ export const COLORS = {
 };
 
 export const LAYERS = [
+  { key: 'coach', label: 'Coach' },
   { key: 'segments', label: 'Segmenti' },
+  { key: 'target', label: 'Zona ideale' },
   { key: 'angles', label: 'Angoli' },
   { key: 'guide', label: 'Linea guida' },
   { key: 'trail', label: 'Traiettoria' },
@@ -111,10 +121,83 @@ export class HudRenderer {
     if (this.layers.ghost) this._ghost(a, f, s, w, h);
     if (this.pastGhost && this.drawPast) this.drawPast(this.ctx, a, i, w, h, this.pastGhost, s);
     if (this.layers.trail) this._trail(a, i, s, w, h);
-    if (this.layers.segments) this._segments(P, I, s);
+    const rep = f.rep ? a.reps[f.rep - 1] : null;
+    const cue = rep ? repCue(rep, a.meta.profile) : null;
+    if (this.layers.target) this._targets(a, P, I, f, s);
+    if (this.layers.segments) this._segments(P, I, s, cue && this.layers.coach ? cue.seg : []);
     if (this.layers.angles) this._angles(a, P, I, f, s);
     if (this.layers.gauge) this._gauge(a, f, s);
     if (this.layers.bar) this._bar(a, f, t, s);
+    if (this.layers.coach && rep) this._coach(a, rep, cue, i, s);
+  }
+
+  /** Frase del coach sopra la barra: entra con una piccola animazione all'inizio di ogni rep. */
+  _coach(a, rep, cue, i, s) {
+    const { ctx, w, h } = this;
+    const fps = a.meta.fps;
+    const k = Math.min(1, ((i - rep.fi0) / fps) * 3.5);
+    const ease = 1 - Math.pow(1 - k, 3);
+    const ok = !cue;
+    const text = ok ? `Rep ${rep.n} pulita, continua così` : cue.text;
+    const label = ok ? 'BENE' : 'COACH';
+    const color = ok ? COLORS.ok : COLORS.bad;
+    ctx.save();
+    ctx.globalAlpha = ease;
+    const fs = 14 * s;
+    ctx.font = `700 ${fs}px "Instrument Sans", system-ui, sans-serif`;
+    const maxW = Math.min(w - 24 * s, 340 * s);
+    const words = text.split(' ');
+    const lines = [];
+    let cur = '';
+    words.forEach((wd) => { const t = cur ? `${cur} ${wd}` : wd; if (ctx.measureText(t).width > maxW - 70 * s && cur) { lines.push(cur); cur = wd; } else cur = t; });
+    if (cur) lines.push(cur);
+    const bh = (lines.length * 18 + 16) * s;
+    const bw = maxW;
+    const x = (w - bw) / 2;
+    const y = h - (34 + 12 + 10) * s - bh + (1 - ease) * 14 * s;
+    ctx.fillStyle = 'rgba(8,10,14,0.86)';
+    roundRect(ctx, x, y, bw, bh, 12 * s); ctx.fill();
+    ctx.fillStyle = color;
+    roundRect(ctx, x, y, 4 * s, bh, 2 * s); ctx.fill();
+    ctx.font = `700 ${10 * s}px "Geist Mono", system-ui, sans-serif`;
+    ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+    ctx.fillText(label, x + 14 * s, y + 9 * s);
+    ctx.fillStyle = '#fff';
+    ctx.font = `700 ${fs}px "Instrument Sans", system-ui, sans-serif`;
+    lines.forEach((ln, j) => ctx.fillText(ln, x + 64 * s, y + (8 + j * 18) * s));
+    ctx.restore();
+  }
+
+  /** Cuneo verde con la zona ideale dell'angolo; si accende quando al fondo sei dentro. */
+  _targets(a, P, I, f, s) {
+    const list = TARGETS[a.meta.profile];
+    if (!list) return;
+    const defs = { hip: [I.sh, I.hip, I.knee], knee: [I.hip, I.knee, I.ank], elbow: [I.sh, I.el, I.wr] };
+    const { ctx } = this;
+    list.forEach(({ joint, lo, hi }) => {
+      const [A, B, Cc] = defs[joint];
+      const pa = P(A), pb = P(B), pc = P(Cc);
+      const a1 = Math.atan2(pa.y - pb.y, pa.x - pb.x);
+      const a2 = Math.atan2(pc.y - pb.y, pc.x - pb.x);
+      let diff = a2 - a1;
+      while (diff > Math.PI) diff -= 2 * Math.PI;
+      while (diff < -Math.PI) diff += 2 * Math.PI;
+      const dir = diff < 0 ? -1 : 1;
+      const rad = (d) => (d * Math.PI) / 180;
+      const val = f.ang[joint];
+      const inside = Number.isFinite(val) && val >= lo && val <= hi;
+      const atBottom = f.ph === 'BOTTOM';
+      const r = 46 * s;
+      ctx.save();
+      ctx.fillStyle = inside && atBottom ? 'rgba(69,212,131,0.42)' : 'rgba(69,212,131,0.16)';
+      ctx.strokeStyle = inside && atBottom ? 'rgba(69,212,131,0.95)' : 'rgba(69,212,131,0.45)';
+      ctx.lineWidth = 1.5 * s;
+      ctx.beginPath();
+      ctx.moveTo(pb.x, pb.y);
+      ctx.arc(pb.x, pb.y, r, a1 + dir * rad(lo), a1 + dir * rad(hi), dir < 0);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    });
   }
 
   _guide(ank, foot, s) {
@@ -150,14 +233,15 @@ export class HudRenderer {
     ctx.beginPath(); ctx.arc(p.x, p.y, 3.8 * s, 0, Math.PI * 2); ctx.fill();
   }
 
-  _segments(P, I, s) {
+  _segments(P, I, s, bad = []) {
     const sh = P(I.sh), hip = P(I.hip), kn = P(I.knee), an = P(I.ank), el = P(I.el), wr = P(I.wr), ft = P(I.foot);
-    this._line(sh, hip, COLORS.torso, s);
-    this._line(hip, kn, COLORS.thigh, s);
-    this._line(kn, an, COLORS.shin, s);
-    this._line(an, ft, COLORS.shin, s);
-    this._line(sh, el, COLORS.arm, s);
-    this._line(el, wr, COLORS.arm, s);
+    const col = (k) => (bad.includes(k) ? COLORS.bad : COLORS[k]);
+    this._line(sh, hip, col('torso'), s);
+    this._line(hip, kn, col('thigh'), s);
+    this._line(kn, an, col('shin'), s);
+    this._line(an, ft, col('shin'), s);
+    this._line(sh, el, col('arm'), s);
+    this._line(el, wr, col('arm'), s);
     [sh, hip, kn, an, el, wr].forEach((p) => this._dot(p, s));
   }
 

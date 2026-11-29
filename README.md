@@ -94,3 +94,11 @@ Link fisso da aprire sul telefono:
 - Pulizia del design con [unslop](https://github.com/heydamir/unslop) di Damir Sokolovsky (@heydamir), CC BY 4.0.
 - Componenti portati da [Kokonut UI](https://kokonutui.com) (MIT) in JavaScript puro, file `kokonut.js`: Hold Button (tieni premuto per eliminare/scartare), Smooth Tab (indicatore che scorre su barra e selettori), Save Status (badge di Google Sheets).
 - Font inclusi nell'app (`fonts/`: Instrument Sans e Geist Mono, licenza OFL): niente più Google Fonts, funzionano offline anche nell'APK.
+
+## Novità v3.7
+- **Coach personal trainer** nel report: ti chiama per nome (Impostazioni), ti dice cosa ha visto, *cosa fare* (piedi, presa, bacino, respiro, tempo), *cosa sentire*, un esercizio per sistemarlo, a cosa pensare nella prossima serie e se salire/scendere col carico. Checklist di partenza per ogni movimento.
+- **Coach sul video**: lo scheletro diventa rosso nel punto sbagliato, una frase del coach compare a ogni rep, e (vista completa) la **zona ideale** dell'angolo in verde che si accende quando ci sei dentro.
+- **Niente invio automatico delle prove**: dopo l'analisi la serie è una bozza; «Salva» o «Scarta». L'invio automatico (se attivo) vale solo per le serie «Dalla mia scheda».
+- **Tornare indietro**: tasto Indietro del telefono (anche nella PWA) chiude finestre e passi; check-in con «Annulla»; «Annulla avvio» finché non hai segnato nessuna serie.
+- **Dieta**: togli un alimento solo per quel giorno (✕) e **scambia pranzo e cena**.
+File nuovo: `coachCues.js`.

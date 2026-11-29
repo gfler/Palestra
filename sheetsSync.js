@@ -445,10 +445,11 @@ export async function copyText(text) {
 
 /* ------------------------------ AI Coach (Gemini) ------------------------------ */
 
-const COACH_PROMPT = 'Sei un coach di forza esperto in biomeccanica. Ricevi SOLO un JSON con le metriche di una serie ' +
-  'analizzata da un\'app (nessun video). Rispondi in italiano, in modo diretto, massimo 140 parole: ' +
-  '1) cosa funziona, 2) i due errori più importanti con una correzione pratica ciascuno, 3) un\'indicazione su carico o recupero ' +
-  'basata su tempi e perdita di velocità. Non inventare dati che non sono nel JSON e ricorda che le misure 2D hanno margine di errore.';
+const COACH_PROMPT = 'Sei il personal trainer dell\'utente, esperto in biomeccanica. Ricevi SOLO un JSON con le metriche di una serie ' +
+  'analizzata da un\'app (nessun video). Parla in italiano, in seconda persona, chiamando l\'utente per nome se il JSON contiene "nome". ' +
+  'Massimo 170 parole, tono diretto e incoraggiante come in sala pesi: 1) una frase su cosa va bene, 2) i due errori più importanti, ' +
+  'ognuno con un\'istruzione pratica da eseguire alla prossima serie (posizione dei piedi, presa, bacino, respiro, sguardo, tempo) e la sensazione da cercare, ' +
+  '3) cosa fare col carico (su, giù o uguale) basandoti su rep valide e perdita di velocità. Non inventare dati che non sono nel JSON; ricorda che le misure 2D hanno margine di errore.';
 
 export async function askCoach(apiKey, payload) {
   let res;

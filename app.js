@@ -5,6 +5,7 @@ import { analyze, compactReps, PROFILES, classifyMovement, autoLabel, pct1RMFrom
 import { createPoseEngine } from './poseEngine.js';
 import { HudRenderer, LAYERS } from './hudRenderer.js';
 import * as sheets from './sheetsSync.js';
+import { coachPlan, getCoachName, setCoachName } from './coachCues.js';
 import { MOVEMENT_ORDER, profileFromName } from './movements.js';
 import * as store from './store.js';
 import { exKey, exerciseHistory } from './training.js';
@@ -524,7 +525,8 @@ function recompute(isNew = false) {
   renderSession();
   updateDock();
   $('#aiCard').hidden = true;
-  if (isNew && state.record && sheets.getSettings().autoSync) sendRecord(true);
+  // Le prove libere restano bozze: solo le serie della scheda partono da sole (se l'opzione è attiva)
+  if (isNew && state.record && setupState.mode === 'prog' && sheets.getSettings().autoSync) sendRecord(true);
 }
 const recomputeSoon = debounce(() => recompute(false), 250);
 
@@ -546,7 +548,7 @@ function fillRecord(rec) {
 /** Una serie già inviata non si modifica: ogni nuova modifica crea un nuovo record. */
 function editableRecord() {
   if (!state.record || state.record.sync === 'saved') {
-    state.record = { id: uid(), date: localDate(), time: localTime(), ts: new Date().toISOString(), sync: 'none' };
+    state.record = { id: uid(), date: localDate(), time: localTime(), ts: new Date().toISOString(), sync: 'none', draft: true };
   }
   return state.record;
 }
@@ -560,6 +562,7 @@ function buildRecord(isNew) {
 }
 
 function persistRecord(rec) {
+  if (rec.draft) return; // bozza: non va nel registro, nello storico né su Sheets finché non tocchi «Salva»
   upsertSession(rec);
   upsertHistory(rec);
   if (rec.sync === 'queued') sheets.enqueue({ ...rec });
@@ -606,6 +609,7 @@ function renderReport() {
   countTo($('#kpiValid'), s.valid);
   countTo($('#kpiBad'), s.improve);
   $('#verdict').textContent = s.verdict;
+  renderCoach();
 
   $('#specTable tbody').replaceChildren(...s.rows.map((r) => h('tr', {},
     h('td', {}, r.label, r.note ? h('span', { class: 'note' }, r.note) : null),
@@ -638,6 +642,41 @@ function renderReport() {
   lb.textContent = store.getActive() ? 'Segna la serie nell\'allenamento in corso' : (setupState.mode === 'prog' ? `Avvia «${setupState.day}» e segna la serie` : 'Segna nell\'allenamento');
 
   $('#btnAi').hidden = !(sheets.getSettings().geminiKey && s.total);
+}
+
+/* ------------------------------------------------------------------ */
+/* Coach: il report parlato come un personal trainer                    */
+/* ------------------------------------------------------------------ */
+
+function renderCoach() {
+  const a = state.analysis, card = $('#coachCard');
+  if (!a) { card.hidden = true; return; }
+  const plan = coachPlan(a, { exercise: readSetup().exercise });
+  const name = getCoachName();
+  const kids = [
+    h('div', { class: 'coach-head' },
+      h('span', { class: 'coach-avatar', 'aria-hidden': 'true' }, 'PT'),
+      h('div', {}, h('h2', {}, 'Il tuo coach'), h('p', { class: 'coach-sub' }, name ? `Per ${name}` : 'Consigli per la prossima serie'))),
+    h('p', { class: 'coach-opener' }, plan.opener),
+  ];
+  if (plan.fixes.length) {
+    kids.push(h('ol', { class: 'coach-fixes' }, ...plan.fixes.map((f, i) => h('li', { class: 'coach-fix', style: `--d:${i * 90 + 120}ms` },
+      h('div', { class: 'coach-fix-head' }, h('span', { class: 'coach-n' }, String(i + 1)), h('b', {}, f.title)),
+      h('p', { class: 'coach-seen' }, f.seen),
+      h('p', { class: 'coach-do' }, h('span', { class: 'coach-tag' }, 'Fai così'), f.fix),
+      f.feel ? h('p', { class: 'coach-feel' }, h('span', { class: 'coach-tag coach-tag-soft' }, 'Cosa senti'), f.feel) : null,
+      f.drill ? h('p', { class: 'coach-drill' }, h('span', { class: 'coach-tag coach-tag-soft' }, 'Esercizio'), f.drill) : null,
+    ))));
+  }
+  if (plan.focus) kids.push(h('div', { class: 'coach-focus' }, h('span', {}, 'Prossima serie pensa solo a:'), h('b', {}, `«${plan.focus}»`)));
+  if (plan.load) kids.push(h('p', { class: `coach-load coach-load-${plan.load.kind}` }, h('span', { class: 'coach-tag' }, plan.load.kind === 'up' ? 'Carico ↑' : plan.load.kind === 'down' ? 'Carico ↓' : 'Carico ='), plan.load.text));
+  if (plan.setup.length) {
+    kids.push(h('details', { class: 'coach-setup' }, h('summary', {}, 'Checklist prima di partire'),
+      h('ul', {}, ...plan.setup.map((x) => h('li', {}, x)))));
+  }
+  card.replaceChildren(...kids);
+  card.hidden = false;
+  card.classList.remove('coach-in'); void card.offsetWidth; card.classList.add('coach-in');
 }
 
 /* ------------------------------------------------------------------ */
@@ -807,6 +846,14 @@ function backToIntake() {
   setPage(setupState.mode === 'prog' ? 'prog' : 'free');
   window.scrollTo({ top: 0 });
 }
+
+// «Indietro» nella vista Tecnica: dal report/video torna alla scelta del movimento, poi al passo 1
+window.addEventListener('fulcro:back', (e) => {
+  if (e.detail.view !== 'tech') return;
+  if (state.analyzing) { state.cancel = true; e.preventDefault(); return; }
+  if ($('#intake').hidden) { backToIntake(); e.preventDefault(); return; }
+  if (!$('#stepVideo').hidden) { $('#stepVideo').hidden = true; window.scrollTo({ top: 0 }); e.preventDefault(); }
+});
 
 $('#btnRecord').addEventListener('click', async () => {
   const res = await openRecorder({ title: $('#pickedLabel').textContent });
@@ -1070,7 +1117,7 @@ function renderTicks() {
 }
 
 // Livelli HUD
-const HUD_PRESET = { essential: ['segments', 'trail', 'bar'], full: LAYERS.map((l) => l.key) };
+const HUD_PRESET = { essential: ['coach', 'segments', 'trail', 'bar'], full: LAYERS.map((l) => l.key) };
 function applyHudMode(mode) {
   const on = HUD_PRESET[mode] || HUD_PRESET.essential;
   LAYERS.forEach((l) => hud.setLayer(l.key, on.includes(l.key)));
@@ -1117,11 +1164,14 @@ function updateDock() {
   $('#dock').hidden = !rec;
   if (!rec) return;
   const btn = $('#btnSend');
-  btn.disabled = rec.sync === 'saved';
-  btn.textContent = rec.sync === 'saved' ? 'Serie salvata' : 'Invia serie a Sheets';
+  const conf = sheets.isConfigured();
+  btn.disabled = rec.sync === 'saved' || (!rec.draft && !conf);
+  btn.textContent = rec.sync === 'saved' ? 'Serie salvata' : rec.draft ? (conf ? 'Salva e invia a Sheets' : 'Salva serie') : 'Invia a Sheets';
+  $('#btnDiscard').hidden = !rec.draft;
   if (rec.sync === 'saved') setSeriesStatus('saved', 'Salvato su Sheets');
   else if (rec.sync === 'queued') setSeriesStatus('queued', 'In coda offline: parte appena c\'è rete');
-  else setSeriesStatus('', '');
+  else if (rec.draft) setSeriesStatus('draft', 'Prova: non è salvata da nessuna parte finché non tocchi «Salva»');
+  else setSeriesStatus('', 'Salvata sul telefono');
 }
 
 function explain(err) {
@@ -1138,8 +1188,10 @@ function explain(err) {
 async function sendRecord(auto = false) {
   const rec = state.record;
   if (!rec || rec.sync === 'saved') return;
+  rec.draft = false;
+  persistRecord(rec);
   if (!sheets.isConfigured()) {
-    if (!auto) { toast('Prima collega il foglio Google nelle impostazioni.', 'error'); openSettings(); }
+    if (!auto) { rec.sync = 'none'; persistRecord(rec); renderSession(); updateDock(); toast('Serie salvata sul telefono. Collega il foglio nelle impostazioni per inviarla anche a Sheets.', 'ok', 5000); return; }
     rec.sync = 'queued'; sheets.enqueue({ ...rec }); persistRecord(rec); renderSession(); updateDock(); updateBadge();
     if (auto) setSeriesStatus('queued', 'Configura Google Sheets per salvare');
     return;
@@ -1163,6 +1215,11 @@ async function sendRecord(auto = false) {
   updateBadge();
 }
 $('#btnSend').addEventListener('click', () => sendRecord(false));
+$('#btnDiscard').addEventListener('click', () => {
+  state.record = null;
+  updateDock();
+  toast('Serie scartata: niente nel registro né su Sheets.');
+});
 
 $('#syncBadge').addEventListener('click', async () => {
   if (sheets.getQueue().length) {
@@ -1223,7 +1280,7 @@ $('#btnAi').addEventListener('click', async () => {
   card.hidden = false; text.className = 'muted'; text.textContent = 'Il coach sta leggendo le metriche…';
   card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
   const prev = findPrevious(rec);
-  const payload = {
+  const payload = { nome: getCoachName() || undefined,
     esercizio: rec.exercise, profilo: PROFILES[rec.profile].label, carico_kg: rec.load, note: rec.notes,
     rep_totali: rec.total, rep_valide: rec.valid,
     tempo_ecc_medio_s: round(rec.ecc, 2), tempo_conc_medio_s: round(rec.conc, 2),
@@ -1317,6 +1374,7 @@ function openSettings() {
   $('#oauthBox').open = !s.scriptUrl && !!s.clientId;
   $('#setSheetUrl').value = s.sheetUrl;
   $('#setAuto').checked = s.autoSync;
+  $('#setCoachName').value = getCoachName();
   $('#setWeekly').checked = s.weekly;
   $('#setGemini').value = s.geminiKey;
   $('#originHint').textContent = location.origin;
@@ -1335,6 +1393,8 @@ function readSettingsForm() {
 dlg.addEventListener('close', () => {
   if (dlg.returnValue === 'save') {
     sheets.saveSettings(readSettingsForm());
+    setCoachName($('#setCoachName').value);
+    if (state.analysis) renderCoach();
     const hv = Number($('#setHeight').value);
     if (hv >= 120 && hv <= 230) { if (hv !== getHeight()) { setHeight(hv); if (state.raw) recompute(false); } }
     toast('Impostazioni salvate', 'ok');

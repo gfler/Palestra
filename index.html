@@ -195,6 +195,8 @@
         <div class="kpi kpi-bad"><span class="kpi-label">Da migliorare</span><span id="kpiBad" class="kpi-num">0</span></div>
       </div>
 
+      <div class="card coach-card" id="coachCard" hidden></div>
+
       <div class="verdict"><h2>Verdetto tecnico</h2><p id="verdict"></p></div>
 
       <div class="card flush">
@@ -257,7 +259,10 @@
 
   <div id="dock" class="dock" hidden>
     <div id="seriesStatus" class="dock-status" role="status"></div>
-    <button id="btnSend" class="btn btn-primary" type="button">Invia serie a Sheets</button>
+    <div class="dock-row">
+      <button id="btnDiscard" class="btn btn-ghost" type="button">Scarta</button>
+      <button id="btnSend" class="btn btn-primary" type="button">Salva serie</button>
+    </div>
   </div>
 
   <!-- Impostazioni -->
@@ -284,7 +289,8 @@
         <p class="hint">Usato solo se il campo «URL app web» è vuoto. Origine da autorizzare: <code id="originHint"></code></p>
       </details>
 
-      <label class="switch"><input id="setAuto" type="checkbox"><span>Salva automaticamente su Google Sheets dopo ogni analisi</span></label>
+      <label class="field field-wide"><span>Come ti chiama il coach</span><input id="setCoachName" type="text" autocomplete="off" placeholder="es. Giuseppe"></label>
+      <label class="switch"><input id="setAuto" type="checkbox"><span>Salva automaticamente su Google Sheets le serie «Dalla mia scheda» (le prove libere non partono mai da sole)</span></label>
       <label class="switch"><input id="setWeekly" type="checkbox"><span>Aggiorna il tab «Riepilogo_Settimanale»</span></label>
 
       <div class="dlg-row">

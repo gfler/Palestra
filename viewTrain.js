@@ -338,7 +338,12 @@ function renderActive() {
   const bye = h('button', { class: 'link-btn danger', type: 'button' }, 'Scarta allenamento');
   confirmTap(bye, 'Tocca di nuovo per scartare', () => { store.setActive(null); releaseScreen(); runTick(); render(); toast('Allenamento scartato'); });
 
+  const nothingDone = !W.exercises.some((ex) => ex.sets.some((x) => x.done));
+  const undo = nothingDone ? h('button', { class: 'btn btn-ghost btn-sm wo-undo', type: 'button', onclick: () => {
+    store.setActive(null); releaseScreen(); runTick(); render(); toast('Avvio annullato: non è stato salvato niente');
+  } }, '← Annulla avvio') : null;
   const head = h('section', { class: 'card wo-head' },
+    undo,
     h('div', {}, h('h1', { class: 'wo-title' }, W.dayName), h('p', { class: 'muted' }, `${W.programName || 'Libero'} · `, elapsed)),
     h('div', { class: 'btn-row' },
       h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => openCoach({ tab: 'warm', sel: 'active' }) }, 'Coach'),

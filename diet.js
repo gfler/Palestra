@@ -86,6 +86,26 @@ export function windowFor(date) {
   return weekdayIdx(date) >= 5 ? 'weekend' : 'sera';
 }
 
+/* ------------------------------ ritocchi del giorno ------------------------------ */
+
+/** Voce tolta solo per quel giorno (es. un alimento opzionale che oggi non mangi). */
+export const isSkipped = (date, meal, i) => !!(D.log[date] && D.log[date].skip && D.log[date].skip[`${meal}|${i}`]);
+export function toggleSkip(date, meal, i) {
+  patchDay(date, (l) => {
+    l.skip = l.skip || {};
+    const k = `${meal}|${i}`;
+    if (l.skip[k]) delete l.skip[k]; else l.skip[k] = true;
+  });
+}
+/** Pranzo e cena scambiati per quel giorno. */
+export const mealsSwapped = (date) => !!(D.log[date] && D.log[date].swapLC);
+export function toggleMealSwap(date) { patchDay(date, (l) => { l.swapLC = !l.swapLC; }); }
+/** Quale pasto del piano va mangiato nello slot indicato (pranzo/cena si invertono se scambiati). */
+export function sourceMeal(date, slot) {
+  if (!mealsSwapped(date)) return slot;
+  return slot === 'pranzo' ? 'cena' : slot === 'cena' ? 'pranzo' : slot;
+}
+
 /** Alimento scelto per una voce del pasto (principale o alternativa). */
 export function chosen(date, meal, i) {
   const g = D.plan.giorni[planDayIdx(date)];
@@ -116,7 +136,7 @@ export function weekCounts(anyDate) {
       if (!l.meals[meal] || !g.pasti[meal]) continue;
       if (g.pasti[meal].libero) { out.libero = (out.libero || 0) + 1; continue; }
       const cats = new Set();
-      g.pasti[meal].alimenti.forEach((_, i) => itemsOf(chosen(date, meal, i)).forEach((x) => { const c = categoryOf(x.nome); if (c) cats.add(c); }));
+      g.pasti[meal].alimenti.forEach((_, i) => !(l.skip && l.skip[`${meal}|${i}`]) && itemsOf(chosen(date, meal, i)).forEach((x) => { const c = categoryOf(x.nome); if (c) cats.add(c); }));
       cats.forEach((c) => { out[c] = (out[c] || 0) + 1; });
     }
     if (l.libero) out.libero = (out.libero || 0) + 1;
@@ -189,7 +209,7 @@ export function adherence(anyDate) {
 
 /* ------------------------------ righe per Google Sheets ------------------------------ */
 
-export const LOG_HEADER = ['Data', 'Giorno_Piano', 'Finestra_Workout', 'Pasti_Completati', 'Creatina', 'Omega3', 'Pasto_Libero', 'Peso_kg', 'Vita_cm', 'Passi', 'Note'];
+export const LOG_HEADER = ['Data', 'Giorno_Piano', 'Finestra_Workout', 'Pasti_Completati', 'Creatina', 'Omega3', 'Pasto_Libero', 'Peso_kg', 'Vita_cm', 'Passi', 'Note', 'Ritocchi'];
 export function logRows() {
   const rows = [LOG_HEADER];
   for (const [date, l] of Object.entries(D.log).sort(([a], [b]) => a.localeCompare(b))) {
@@ -200,6 +220,10 @@ export function logRows() {
       g ? `${meals.filter((m) => l.meals[m]).length}/${meals.length}` : '',
       l.creatina ? 'sì' : '', l.omega3 ? 'sì' : '', (l.libero || (g && meals.some((m) => g.pasti[m].libero && l.meals[m]))) ? 'sì' : '',
       Number.isFinite(l.weight) ? l.weight : '', Number.isFinite(l.waist) ? l.waist : '', Number.isFinite(l.steps) ? l.steps : '', l.note || '',
+      [l.swapLC ? 'pranzo↔cena' : '', ...Object.keys(l.skip || {}).map((k) => {
+        const [m, i] = k.split('|'); const a = g && g.pasti[m] && g.pasti[m].alimenti[+i];
+        return a ? `senza ${a.nome}` : '';
+      })].filter(Boolean).join('; '),
     ]);
   }
   return rows;

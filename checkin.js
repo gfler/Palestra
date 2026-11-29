@@ -24,13 +24,16 @@ export function openCheckin(dayName) {
         onclick: (e) => { val[k] = v; [...e.target.parentNode.children].forEach((b) => b.setAttribute('aria-checked', String(b === e.target))); },
       }, l)))));
     const dlg = h('dialog', { class: 'sheet checkin', 'aria-label': 'Check-in' },
-      h('div', { class: 'sheet-head' }, h('h2', {}, `Come arrivi a «${dayName}»?`)),
+      h('div', { class: 'sheet-head' }, h('h2', {}, `Come arrivi a «${dayName}»?`),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Annulla, non avviare', onclick: () => { result = false; dlg.close(); } }, '✕')),
       h('div', { class: 'sheet-body' }, ...groups,
         h('p', { class: 'hint' }, 'Cinque secondi: Fulcro adatta i target di oggi.')),
       h('div', { class: 'sheet-foot' },
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { result = false; dlg.close(); } }, 'Annulla'),
         h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { result = null; dlg.close(); } }, 'Salta'),
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => { result = { ...val }; dlg.close(); } }, 'Inizia')));
     dlg.addEventListener('close', () => { dlg.remove(); resolve(result); });
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) { result = false; dlg.close(); } }); // tocco fuori = annulla
     document.body.append(dlg);
     dlg.showModal();
   });

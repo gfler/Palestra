@@ -58,8 +58,17 @@ export function renderDiet() {
 
   const done = diet.MEAL_ORDER.filter((m) => g.pasti[m] && L.meals[m]).length;
   const tot = diet.MEAL_ORDER.filter((m) => g.pasti[m]).length;
-  nodes.push(h('div', { class: 'meals-head' }, h('h2', {}, 'Pasti'), h('span', { class: 'pill' }, `${done}/${tot}`)));
-  for (const m of diet.MEAL_ORDER) if (g.pasti[m]) nodes.push(mealCard(m, g.pasti[m], L, win, g));
+  const canSwap = !!(g.pasti.pranzo && g.pasti.cena);
+  const swappedLC = diet.mealsSwapped(cur);
+  nodes.push(h('div', { class: 'meals-head' }, h('h2', {}, 'Pasti'), h('span', { class: 'pill' }, `${done}/${tot}`),
+    canSwap ? h('button', { type: 'button', class: `chip-btn lc-swap${swappedLC ? ' on' : ''}`, 'aria-pressed': String(swappedLC), onclick: () => {
+      diet.toggleMealSwap(cur); syncSoon(); renderDiet();
+      toast(diet.mealsSwapped(cur) ? 'Pranzo e cena scambiati per questo giorno' : 'Pranzo e cena come da piano', 'ok');
+    } }, swappedLC ? '⇅ Pranzo/cena scambiati' : '⇅ Scambia pranzo e cena') : null));
+  for (const slot of diet.MEAL_ORDER) {
+    const m = diet.sourceMeal(cur, slot);
+    if (g.pasti[m]) nodes.push(mealCard(m, g.pasti[m], L, win, g, slot));
+  }
 
   nodes.push(suppCard(L));
   nodes.push(freqCard());
@@ -140,24 +149,31 @@ function postWorkoutMeal(win, date) {
 
 /* ------------------------------ pasti ------------------------------ */
 
-function mealCard(m, meal, L, win, g) {
+function mealCard(m, meal, L, win, g, slot = m) {
   const checked = !!L.meals[m];
-  const post = postWorkoutMeal(win, cur) === m;
-  const pre = win === 'sera' && m === 'cena';
-  const box = h('input', { type: 'checkbox', checked, 'aria-label': `${diet.MEAL_LABEL[m]} fatto`, onchange: () => { diet.patchDay(cur, (l) => { l.meals[m] = box.checked; }); syncSoon(); renderDiet(); } });
+  const post = postWorkoutMeal(win, cur) === slot;
+  const pre = win === 'sera' && slot === 'cena';
+  const box = h('input', { type: 'checkbox', checked, 'aria-label': `${diet.MEAL_LABEL[slot]} fatto`, onchange: () => { diet.patchDay(cur, (l) => { l.meals[m] = box.checked; }); syncSoon(); renderDiet(); } });
   const items = meal.libero
     ? [h('p', { class: 'muted' }, 'Pasto libero settimanale: goditelo, poi torna al piano.')]
     : meal.alimenti.map((a, i) => {
       const c = diet.chosen(cur, m, i);
       const alt = c !== a;
-      return h('button', { type: 'button', class: `food${pre && CARB.test(c.nome) ? ' hl' : ''}${alt ? ' alt' : ''}`, onclick: () => foodSheet(m, i) },
-        h('span', { class: 'f-n' }, c.nome, c.composto ? h('small', {}, ` (${c.composto.map((x) => `${x.nome} ${fmtQ(x)}`).join(' + ')})`) : null),
-        h('span', { class: 'f-q' }, c.composto ? '' : fmtQ(c)),
-        a.alternative.length ? h('span', { class: 'f-alt' }, alt ? '↺' : `${a.alternative.length} alt.`) : h('span'));
+      const off = diet.isSkipped(cur, m, i);
+      const optional = /opzional|facoltativ|a scelta|se vuoi/i.test(`${a.frequenza || ''} ${a.nome}`);
+      const btn = h('button', { type: 'button', class: `food${pre && CARB.test(c.nome) && !off ? ' hl' : ''}${alt ? ' alt' : ''}${off ? ' off' : ''}`, onclick: () => foodSheet(m, i) },
+        h('span', { class: 'f-n' }, c.nome, c.composto ? h('small', {}, ` (${c.composto.map((x) => `${x.nome} ${fmtQ(x)}`).join(' + ')})`) : null, optional && !off ? h('small', { class: 'f-opt' }, ' opzionale') : null),
+        h('span', { class: 'f-q' }, off ? 'tolto oggi' : c.composto ? '' : fmtQ(c)),
+        a.alternative.length && !off ? h('span', { class: 'f-alt' }, alt ? '↺' : `${a.alternative.length} alt.`) : h('span'));
+      const rm = h('button', { type: 'button', class: `f-skip${off ? ' on' : ''}`, 'aria-label': off ? `Rimetti ${c.nome}` : `Togli ${c.nome} solo per oggi`, onclick: () => {
+        diet.toggleSkip(cur, m, i); syncSoon(); renderDiet();
+      } }, off ? '↩' : '✕');
+      return h('div', { class: 'food-row' }, btn, rm);
     });
   const tag = pre ? h('em', { class: 'meal-tag pre' }, 'Pre-workout') : post ? h('em', { class: 'meal-tag post' }, 'Post-workout') : null;
-  return h('section', { class: `card meal${checked ? ' done' : ''}` },
-    h('label', { class: 'meal-h' }, box, h('b', {}, diet.MEAL_LABEL[m]), tag),
+  const moved = slot !== m ? h('em', { class: 'meal-tag moved' }, `menu ${m === 'cena' ? 'della cena' : 'del pranzo'}`) : null;
+  return h('section', { class: `card meal${checked ? ' done' : ''}${slot !== m ? ' swapped' : ''}` },
+    h('label', { class: 'meal-h' }, box, h('b', {}, diet.MEAL_LABEL[slot]), moved, tag),
     h('div', { class: 'foods' }, ...items),
     meal.nota ? h('details', { class: 'meal-note' }, h('summary', {}, 'Note della nutrizionista'), h('p', {}, meal.nota)) : null);
 }
@@ -172,6 +188,9 @@ function foodSheet(m, i) {
     ...a.alternative.map((x, k) => h('button', { type: 'button', class: `alt-row${sel === k ? ' on' : ''}`, onclick: () => pick(k) },
       h('b', {}, x.nome), h('span', {}, x.composto ? x.composto.map((y) => `${y.nome} ${fmtQ(y)}`).join(' + ') : fmtQ(x)), h('small', {}, x.frequenza || ''))));
   if (!a.alternative.length) altList.append(h('p', { class: 'muted' }, 'Il piano non prevede alternative per questo alimento.'));
+  const off = diet.isSkipped(cur, m, i);
+  altList.append(h('button', { type: 'button', class: `btn ${off ? 'btn-primary' : 'btn-ghost'} skip-btn`, onclick: () => { diet.toggleSkip(cur, m, i); sh.close(); syncSoon(); renderDiet(); toast(off ? `${a.nome} rimesso` : `${a.nome} tolto solo per questo giorno`, 'ok'); } },
+    off ? 'Rimettilo nel pasto' : 'Oggi non lo mangio (togli solo per oggi)'));
 
   // calcolatrice da etichetta
   const f = { kcal: null, p: null, c: null, f: null };
