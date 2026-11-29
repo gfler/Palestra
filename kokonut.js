@@ -98,6 +98,8 @@ export function smoothTabs(host, itemSel, isActive, { cls = '' } = {}) {
   if (!host || host.dataset.smooth) return;
   host.dataset.smooth = '1';
   host.classList.add('smooth-host');
+  // serve un contenitore posizionato, ma senza toccare chi è già fixed/sticky/absolute (es. la barra in basso)
+  if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
   const ind = document.createElement('span');
   ind.className = `smooth-ind ${cls}`.trim(); ind.setAttribute('aria-hidden', 'true');
   host.prepend(ind);

@@ -1006,7 +1006,7 @@ code { background: var(--panel-2); font-family: var(--num); font-weight: 400; bo
 .danger[data-armed="1"] { background: transparent; }
 
 /* Smooth Tab (Kokonut): indicatore che scorre sotto la voce attiva */
-.smooth-host { position: relative; isolation: isolate; }
+.smooth-host { isolation: isolate; }
 .smooth-ind { position: absolute; top: 0; left: 0; z-index: -1; pointer-events: none; opacity: 0; will-change: transform; }
 .ind-seg, .ind-page { background: var(--panel-2); border-radius: var(--r-sm); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px var(--line-2); }
 .ind-chip { background: var(--panel-2); border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line-2); }
