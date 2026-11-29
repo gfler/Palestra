@@ -114,7 +114,7 @@ function tick() {
     return;
   }
   bar.dataset.state = 'done';
-  bar.querySelector('.rest-label').textContent = 'Recupero finito — via!';
+  bar.querySelector('.rest-label').textContent = 'Recupero finito';
   bar.querySelector('.rest-time').textContent = '0:00';
   bar.querySelector('.rest-track i').style.width = '100%';
   if (firedFor !== W.rest.endsAt) {
@@ -230,7 +230,7 @@ function renderHome() {
   const nodes = [];
 
   nodes.push(h('section', { class: 'hero' },
-    h('h1', { class: 'headline' }, workouts.length ? 'Oggi si carica.' : 'Il tuo diario di forza.'),
+    h('h1', { class: 'headline' }, workouts.length ? 'Questa settimana' : 'Il tuo diario di forza'),
     h('p', { class: 'lede' }, workouts.length
       ? `${thisWeek.length} ${thisWeek.length === 1 ? 'allenamento' : 'allenamenti'} questa settimana · ${fmtNum(thisWeek.reduce((a, w) => a + workoutVolume(w), 0))} kg di volume.`
       : 'Inserisci la tua scheda, registra serie e recuperi, guarda i progressi nel tempo.')));
@@ -269,7 +269,7 @@ function renderHome() {
       h('div', { class: 'card-head' }, h('h2', {}, 'Il tuo coach')),
       h('p', { class: 'muted' }, 'Riscaldamento e defaticamento per la seduta, e consigli su quanto caricare.'),
       h('div', { class: 'btn-row' },
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openCoach({ tab: 'warm' }) }, 'Riscaldamento'),
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => openCoach({ tab: 'warm' }) }, 'Riscaldamento'),
         h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => openCoach({ tab: 'adv' }) }, 'Come vado'))));
   }
 
@@ -280,7 +280,7 @@ function renderHome() {
       h('button', { class: 'btn btn-ghost', type: 'button', onclick: async (e) => {
         e.currentTarget.disabled = true; status.textContent = 'Invio in corso…';
         const res = await pushToSheets({ interactive: true });
-        if (res.ok) { toast('Allenamenti inviati a Google Sheets ✓', 'ok'); render(); } else { status.textContent = explainErr(res.error); e.currentTarget.disabled = false; }
+        if (res.ok) { toast('Allenamenti inviati a Google Sheets', 'ok'); render(); } else { status.textContent = explainErr(res.error); e.currentTarget.disabled = false; }
       } }, 'Invia a Google Sheets')));
   }
 
@@ -575,7 +575,7 @@ async function finishWorkout() {
     sheets.enqueueWorkout(saved.id, rows);
     syncLine.textContent = 'Invio a Google Sheets…';
     pushToSheets({ interactive: true }).then((res) => {
-      syncLine.textContent = res.ok ? 'Salvato su Google Sheets ✓' : `In coda: ${explainErr(res.error)}`;
+      syncLine.textContent = res.ok ? 'Salvato su Google Sheets' : `In coda: ${explainErr(res.error)}`;
       syncLine.dataset.ok = res.ok ? '1' : '';
     });
   } else syncText = 'Collega Google Sheets dalle impostazioni per avere il foglio con tutti gli allenamenti.';
@@ -622,7 +622,7 @@ export function initTrain() {
   });
   const autoFlush = () => {
     if (!navigator.onLine || !sheets.isConfigured() || !sheets.getTrainQueue().length) return;
-    pushToSheets({ interactive: false }).then((r) => { if (r.ok && r.n) { toast('Allenamenti in coda inviati a Sheets ✓', 'ok'); if (!store.getActive()) render(); } });
+    pushToSheets({ interactive: false }).then((r) => { if (r.ok && r.n) { toast('Allenamenti in coda inviati a Sheets', 'ok'); if (!store.getActive()) render(); } });
   };
   window.addEventListener('online', autoFlush);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoFlush(); });

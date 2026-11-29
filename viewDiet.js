@@ -74,7 +74,7 @@ export function renderDiet() {
 
 function emptyState() {
   return h('section', { class: 'card empty' },
-    h('h1', { class: 'headline' }, 'Il tuo piano alimentare.'),
+    h('h1', { class: 'headline' }, 'Piano alimentare'),
     h('p', { class: 'lede' }, 'Importa il piano in formato JSON: ogni giorno avrai i pasti da spuntare, le alternative con i grammi giusti, le frequenze settimanali e gli integratori.'),
     importButton('Importa piano (JSON)', true));
 }
@@ -85,7 +85,7 @@ function importButton(text, primary = false) {
     if (!f) return;
     try {
       const p = diet.importPlan(await f.text());
-      toast(`Piano caricato: ${p.giorni.length} giorni ✓`, 'ok');
+      toast(`Piano caricato: ${p.giorni.length} giorni`, 'ok');
       if (sheets.isConfigured()) sheets.writeTab('Dieta_Piano', diet.planRows()).catch(() => {});
       renderDiet();
     } catch (e) { toast(e.message, 'error', 6000); }
@@ -250,7 +250,7 @@ function swapSheet() {
     return h('button', { type: 'button', class: `swap-row${first === d ? ' on' : ''}`, disabled: !can, onclick: () => {
       if (!first) { first = d; draw(); return; }
       if (first === d) { first = null; draw(); return; }
-      try { diet.swapDays(first, d); toast('Giorni scambiati ✓', 'ok'); sh.close(); syncSoon(); renderDiet(); } catch (e) { toast(e.message, 'error', 5000); }
+      try { diet.swapDays(first, d); toast('Giorni scambiati', 'ok'); sh.close(); syncSoon(); renderDiet(); } catch (e) { toast(e.message, 'error', 5000); }
     } }, h('b', {}, diet.fromIso(d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' })), h('span', {}, `${g.nome} · ${g.allenamento ? 'allenamento' : 'riposo'}`));
   }));
   draw();

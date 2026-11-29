@@ -1,5 +1,6 @@
 // app.js — orchestrazione di Fulcro: upload, analisi, player, report, sessione e sync.
 
+import { rollStatus, autoSmooth } from './kokonut.js';
 import { analyze, compactReps, PROFILES, classifyMovement, autoLabel, pct1RMFromVelocity } from './biomechanics.js';
 import { createPoseEngine } from './poseEngine.js';
 import { HudRenderer, LAYERS } from './hudRenderer.js';
@@ -129,7 +130,7 @@ function renderSession() {
   const list = $('#sessionLog');
   list.replaceChildren(...s.items.map((x) => h('li', { class: 'log-item' },
     h('b', {}, `${x.exercise}${x.load ? ` · ${x.load} kg` : ''}`),
-    h('span', { class: 'log-sync', dataset: { s: x.sync || 'none' } }, x.sync === 'saved' ? 'Su Sheets ✓' : x.sync === 'queued' ? 'In coda' : 'Locale'),
+    h('span', { class: 'log-sync', dataset: { s: x.sync || 'none' } }, x.sync === 'saved' ? 'Su Sheets' : x.sync === 'queued' ? 'In coda' : 'Locale'),
     h('small', {}, `${x.session} · ${x.total} rep (${x.valid} valide) · ${x.time}`),
   )));
   $('#logSection').hidden = s.items.length === 0;
@@ -320,7 +321,7 @@ function chooseProfileFromReport(k) {
   const fromName = profileFromName($('#exName').value);
   if (!state.nameTouched || (fromName !== 'auto' && fromName !== k && !near(fromName, k))) $('#exName').value = PROFILES[k] ? PROFILES[k].defaultName : '';
   recompute(false);
-  toast(`Rianalizzato come ${autoLabel(k)} ✓`, 'ok');
+  toast(`Rianalizzato come ${autoLabel(k)}`, 'ok');
 }
 
 /* ------------------------------------------------------------------ */
@@ -712,7 +713,7 @@ const GLYPH = {
   triceps: 'M12 3.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM12 8v13M12 9l3 5-3 2M8 4v8',
   lateral: 'M12 3.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM12 8v13M4 9h16M3 8v2M21 8v2',
   generic: 'M4 12h4l2-5 4 10 2-5h4',
-  auto: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5ZM19 15l1 2 2 1-2 1-1 2-1-2-2-1 2-1 1-2Z',
+  auto: 'M4 8V6a2 2 0 0 1 2-2h2m8 0h2a2 2 0 0 1 2 2v2M4 16v2a2 2 0 0 0 2 2h2m8 0h2a2 2 0 0 0 2-2v-2M12 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm0 1v4m-3-3h6m-5 7 2-4 2 4',
 };
 const glyph = (k) => { const el = h('span', { class: 'mv-ic', 'aria-hidden': 'true' }); el.innerHTML = `<svg viewBox="0 0 24 24"><path d="${GLYPH[k] || GLYPH.generic}"/></svg>`; return el; };
 
@@ -758,7 +759,7 @@ function renderProgPage() {
   list.replaceChildren(...day.exercises.map((e, i) => {
     const k = profileFor(e.name);
     const sel = h('select', { class: 'mv-select', 'aria-label': `Movimento di ${e.name}`, onclick: (ev) => ev.stopPropagation(), onchange: (ev) => {
-      rememberProfile(e.name, ev.target.value); toast(`«${e.name}» ora si analizza come ${autoLabel(ev.target.value)} ✓`, 'ok');
+      rememberProfile(e.name, ev.target.value); toast(`«${e.name}» ora si analizza come ${autoLabel(ev.target.value)}`, 'ok');
       if (intake.picked === i) setProfile(ev.target.value, { touched: true });
       renderProgPage();
     } }, h('option', { value: 'auto' }, 'Automatico'), ...Object.keys(PROFILES).map((p) => h('option', { value: p, selected: p === k }, autoLabel(p))));
@@ -823,10 +824,10 @@ $('#btnLogSet').addEventListener('click', () => {
   const prog = setupState.mode === 'prog' ? store.activeProgram() : null;
   const day = prog ? prog.days.find((d) => d.name === setupState.day) : null;
   const res = logVideoSet({ name: st.exercise, kg: st.load, reps: a.summary.total, valid: a.summary.valid, vel: a.summary.velMean, loss: a.summary.velLoss, profile: a.meta.profile, program: prog, day });
-  const msg = `${res.started ? 'Allenamento avviato · ' : ''}Serie ${res.setNo} di ${st.exercise}: ${st.load || 0} kg × ${a.summary.total} ✓`;
+  const msg = `${res.started ? 'Allenamento avviato · ' : ''}Serie ${res.setNo} di ${st.exercise}: ${st.load || 0} kg × ${a.summary.total}`;
   toast(msg, 'ok', 5000);
   state.loggedFor = a;
-  $('#btnLogSet').textContent = 'Segnata ✓ — vai all\'allenamento';
+  $('#btnLogSet').textContent = 'Segnata · vai all\'allenamento';
 });
 
 $('#btnShareImg').addEventListener('click', async () => {
@@ -1096,12 +1097,13 @@ function updateBadge() {
   const q = sheets.getQueue();
   const st = sheets.getSettings();
   let state_ = 'idle', text = 'Configura Sheets';
-  if (q.length) { state_ = 'queued'; text = `In coda offline (${q.length})`; }
-  else if (state.lastSaved) { state_ = 'saved'; text = 'Salvato su Sheets ✓'; }
-  else if (sheets.isConnected()) { state_ = 'idle'; text = 'Sheets connesso'; }
-  else if (sheets.isConfigured()) text = 'Sheets non connesso';
-  b.dataset.state = state_;
-  b.textContent = text;
+  if (q.length) { state_ = 'queued'; text = `${q.length} in coda`; }
+  else if (state.lastSaved) { state_ = 'saved'; text = 'Salvato'; }
+  else if (sheets.isConnected()) { state_ = 'idle'; text = 'Sheets'; }
+  else if (sheets.isConfigured()) { state_ = 'off'; text = 'Non connesso'; }
+  else state_ = 'off';
+  b.setAttribute('aria-label', `Google Sheets: ${text}`);
+  rollStatus(b, state_, text);
 }
 
 function setSeriesStatus(kind, text) {
@@ -1116,8 +1118,8 @@ function updateDock() {
   if (!rec) return;
   const btn = $('#btnSend');
   btn.disabled = rec.sync === 'saved';
-  btn.textContent = rec.sync === 'saved' ? 'Serie salvata ✓' : 'Invia serie a Sheets';
-  if (rec.sync === 'saved') setSeriesStatus('saved', 'Salvato su Sheets ✓');
+  btn.textContent = rec.sync === 'saved' ? 'Serie salvata' : 'Invia serie a Sheets';
+  if (rec.sync === 'saved') setSeriesStatus('saved', 'Salvato su Sheets');
   else if (rec.sync === 'queued') setSeriesStatus('queued', 'In coda offline: parte appena c\'è rete');
   else setSeriesStatus('', '');
 }
@@ -1149,7 +1151,7 @@ async function sendRecord(auto = false) {
   if (res.status === 'saved') {
     state.lastSaved = true;
     markSaved(res.ids);
-    toast('Serie salvata su Google Sheets ✓', 'ok');
+    toast('Serie salvata su Google Sheets', 'ok');
   } else {
     rec.sync = 'queued';
     persistRecord(rec);
@@ -1166,7 +1168,7 @@ $('#syncBadge').addEventListener('click', async () => {
   if (sheets.getQueue().length) {
     try {
       const ids = await sheets.flush({ interactive: true });
-      if (ids.length) { state.lastSaved = true; markSaved(ids); toast(`${ids.length} serie sincronizzate ✓`, 'ok'); }
+      if (ids.length) { state.lastSaved = true; markSaved(ids); toast(`${ids.length} serie sincronizzate`, 'ok'); }
     } catch (e) { toast(explain(e), 'error', 5000); }
     renderSession(); updateDock(); updateBadge();
   } else openSettings();
@@ -1176,7 +1178,7 @@ window.addEventListener('online', async () => {
   if (!sheets.getQueue().length) return;
   try {
     const ids = await sheets.flush({ interactive: false });
-    if (ids.length) { state.lastSaved = true; markSaved(ids); toast('Serie in coda sincronizzate ✓', 'ok'); }
+    if (ids.length) { state.lastSaved = true; markSaved(ids); toast('Serie in coda sincronizzate', 'ok'); }
   } catch { /* serve un tocco sul badge */ }
   renderSession(); updateDock(); updateBadge();
 });
@@ -1191,7 +1193,7 @@ $('#btnClose').addEventListener('click', async () => {
   if (!s.items.length) return;
   const label = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const ok = await sheets.copyText(sheets.buildSessionText(s.items, label));
-  toast(ok ? 'Riepilogo copiato negli appunti ✓' : 'Copia non riuscita: consenti l\'accesso agli appunti.', ok ? 'ok' : 'error');
+  toast(ok ? 'Riepilogo copiato negli appunti' : 'Copia non riuscita: consenti l\'accesso agli appunti.', ok ? 'ok' : 'error');
 });
 $('#btnClearLog').addEventListener('click', () => {
   if (!confirm('Svuotare il registro di oggi? Lo storico per i confronti resta.')) return;
@@ -1287,7 +1289,7 @@ function applyImport(d) {
   updateTrimUi();
   recompute(true);
   $('#btnAnalyze').textContent = 'Riesegui analisi';
-  toast('Analisi importata: nessuna pre-analisi necessaria ✓', 'ok');
+  toast('Analisi importata: nessuna pre-analisi necessaria', 'ok');
 }
 
 /* ------------------------------------------------------------------ */
@@ -1344,7 +1346,7 @@ $('#btnConnect').addEventListener('click', async () => {
     await sheets.connect({ interactive: true });
     msg.textContent = 'Collegato. Controllo il foglio…';
     await sheets.ensureSheetReady(true);
-    msg.textContent = 'Pronto: foglio «Log_Allenamenti» verificato e intestazione presente ✓';
+    msg.textContent = 'Pronto: foglio «Log_Allenamenti» verificato e intestazione presente';
     updateBadge();
     const q = sheets.getQueue();
     if (q.length) { const ids = await sheets.flush({ interactive: true }); if (ids.length) { state.lastSaved = true; markSaved(ids); renderSession(); updateDock(); updateBadge(); } }
@@ -1365,7 +1367,7 @@ $('#btnCopyScript').addEventListener('click', async () => {
     }
     code = code.replace("const CHIAVE = 'cambiami';", `const CHIAVE = '${key.replace(/['\\]/g, '')}';`);
     const ok = await sheets.copyText(code);
-    $('#connectMsg').textContent = ok ? `Script copiato con la tua chiave già dentro (${key}) ✓ Incollalo in Estensioni → Apps Script e pubblicalo.` : 'Copia non riuscita: apri il file apps-script/Code.gs dal repository.';
+    $('#connectMsg').textContent = ok ? `Script copiato con la tua chiave già dentro (${key}). Incollalo in Estensioni → Apps Script e pubblicalo.` : 'Copia non riuscita: apri il file apps-script/Code.gs dal repository.';
   } catch { $('#connectMsg').textContent = 'Script non raggiungibile offline: apri apps-script/Code.gs dal repository.'; }
 });
 
@@ -1380,7 +1382,7 @@ $('#btnHistory').addEventListener('click', async () => {
       if (!hst.some((x) => x.id === e.id || (x.date === e.date && x.exercise.toLowerCase() === e.exercise.toLowerCase() && x.time === e.time))) hst.push(e);
     });
     lsSet(HISTORY_KEY, hst.slice(-400));
-    msg.textContent = `Storico importato: ${entries.length} serie lette dal foglio ✓`;
+    msg.textContent = `Storico importato: ${entries.length} serie lette dal foglio`;
     renderCompare();
   } catch (e) { msg.textContent = explain(e); }
 });

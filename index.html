@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0E0F0D">
+  <meta name="theme-color" content="#111111">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -13,9 +13,6 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="styles.css">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script type="module" src="app.js"></script>
@@ -28,7 +25,7 @@
       <span class="brand-name">Fulcro</span>
     </div>
     <div class="top-actions">
-      <button id="syncBadge" class="badge" type="button" data-state="idle">Sheets non connesso</button>
+      <button id="syncBadge" class="badge" type="button" data-state="off">Configura Sheets</button>
       <button id="btnSettings" class="icon-btn" type="button" aria-label="Impostazioni">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.5 2.5a7.6 7.6 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.7 7.7 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.6 7.6 0 0 0 2.6 1.5l.5 2.5h4l.5-2.5a7.6 7.6 0 0 0 2.6-1.5l2.3.9 2-3.4-2-1.5Z"/></svg>
       </button>
@@ -43,7 +40,7 @@
   <main id="app" class="view" hidden>
     <!-- 1. Scelta video -->
     <section id="intake" class="intake">
-      <h1 class="headline">Guarda la tecnica,<br>non solo il peso.</h1>
+      <h1 class="headline">Analisi della tecnica</h1>
       <div class="pages" role="tablist" aria-label="Tipo di analisi">
         <button type="button" role="tab" class="page-tab" data-page="free" aria-selected="true"><b>Prova libera</b><small>Scegli il movimento e provalo</small></button>
         <button type="button" role="tab" class="page-tab" data-page="prog" aria-selected="false"><b>Dalla mia scheda</b><small>Finisce nel tuo allenamento</small></button>
@@ -266,7 +263,7 @@
   <!-- Impostazioni -->
   <dialog id="settings" aria-labelledby="settingsTitle">
     <form method="dialog" id="settingsForm">
-      <div class="dlg-head"><h2 id="settingsTitle">Impostazioni</h2><button class="icon-btn" value="cancel" aria-label="Chiudi">×</button></div>
+      <div class="dlg-head"><h2 id="settingsTitle">Impostazioni</h2><button class="icon-btn" value="cancel" aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 
       <h3>Google Sheets</h3>
       <p class="hint"><b>Metodo consigliato: Apps Script.</b> Un piccolo script dentro il tuo foglio riceve i dati: nessun login, non si disconnette mai e funziona anche nell'app Android.</p>

@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 ROOT=..
 rm -rf www && mkdir -p www/vendor/mediapipe
 cp "$ROOT"/*.html "$ROOT"/*.js "$ROOT"/*.css "$ROOT"/manifest.json www/
-cp -r "$ROOT"/icons "$ROOT"/apps-script www/
+cp -r "$ROOT"/icons "$ROOT"/apps-script "$ROOT"/fonts www/
 rm -f www/sw.js   # nell'APK i file sono già locali: niente service worker
 
 # @capacitor/core (ESM autonomo)

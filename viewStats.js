@@ -49,7 +49,7 @@ export function renderStats() {
 
   nodes.push(h('button', { class: 'btn btn-primary ai-btn', type: 'button', onclick: async () => {
     const ok = await copyText(buildWeekSummary());
-    toast(ok ? 'Riepilogo della settimana copiato: incollalo in chat ✓' : 'Copia non riuscita', ok ? 'ok' : 'error', 5000);
+    toast(ok ? 'Riepilogo della settimana copiato: incollalo in chat' : 'Copia non riuscita', ok ? 'ok' : 'error', 5000);
   } }, 'Copia riepilogo AI della settimana'));
   const body = bodyCard();
   if (body) nodes.push(body);

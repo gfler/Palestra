@@ -21,7 +21,7 @@ export function renderPrograms() {
   const nodes = [];
 
   nodes.push(h('section', { class: 'hero' },
-    h('h1', { class: 'headline' }, 'Le tue schede'),
+    h('h1', { class: 'headline' }, 'Schede'),
     h('p', { class: 'lede' }, 'Una scheda alla volta, con quanti giorni vuoi. Quando la cambi, la vecchia va in archivio e i progressi dei singoli esercizi continuano senza interruzioni.')));
 
   nodes.push(h('div', { class: 'btn-row' },
@@ -163,7 +163,7 @@ export function openEditor(existing) {
     if (!total) { toast('Aggiungi almeno un esercizio', 'error'); return; }
     store.saveProgram(P, { makeActive });
     sheet.close();
-    toast(makeActive ? 'Scheda salvata e in uso ✓' : 'Scheda salvata ✓', 'ok');
+    toast(makeActive ? 'Scheda salvata e in uso' : 'Scheda salvata', 'ok');
     loadDb().catch(() => {});
   };
   const foot = isNew

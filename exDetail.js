@@ -128,7 +128,7 @@ export function openExercise(name, { dbId = null, kg = null, onChange } = {}) {
 
   const btnTech = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => { sheet.close(); techHandler({ name, kg }); } }, icon('lens', 20), ' Analizza la tecnica da video');
   const btnImg = h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => pickExercise({
-    query: name, onPick: (ex) => { setLink(key, ex.id); dbId = ex.id; paint(); if (onChange) onChange(ex); toast('Immagine collegata ✓', 'ok'); },
+    query: name, onPick: (ex) => { setLink(key, ex.id); dbId = ex.id; paint(); if (onChange) onChange(ex); toast('Immagine collegata', 'ok'); },
   }) }, icon('search', 20), ' Scegli immagine');
 
   const sheet = openSheet({ title: name, content: [media, meta, linkNote, btnImg, how, hist], foot: btnTech, wide: true });
