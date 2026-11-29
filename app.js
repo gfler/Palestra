@@ -1174,6 +1174,16 @@ $('#syncBadge').addEventListener('click', async () => {
   } else openSettings();
 });
 
+// Le schede finiscono anche nel foglio (tab «Schede»), così le vede AURA sul PC.
+let programsTimer = 0;
+const sendPrograms = () => {
+  clearTimeout(programsTimer);
+  programsTimer = setTimeout(() => { sheets.syncPrograms(store.getPrograms()).catch((e) => console.warn('Schede non inviate', e)); }, 1500);
+};
+store.subscribe(sendPrograms);
+window.addEventListener('online', sendPrograms);
+sendPrograms();
+
 window.addEventListener('online', async () => {
   if (!sheets.getQueue().length) return;
   try {

@@ -305,6 +305,38 @@ export async function flushTraining({ interactive = true } = {}) {
   return q.map((x) => x.id);
 }
 
+/* ------------------------------ schede ------------------------------ */
+
+export const PROG_TAB = 'Schede';
+const PROG_HEADER = ['Scheda', 'Creata', 'Giorno', 'Ordine', 'Esercizio', 'Serie', 'Rep_Min', 'Rep_Max', 'RIR', 'Recupero_s', 'Nota', 'Archiviata'];
+
+/** Una riga per esercizio. «RIR » davanti: senza, il foglio leggerebbe «1-2» come una data. */
+export function programRows(programs) {
+  const rows = [];
+  for (const p of programs) {
+    for (const d of p.days) {
+      d.exercises.forEach((e, i) => rows.push([
+        p.name, p.createdAt, d.name, i + 1, e.name, e.sets, e.repMin, e.repMax,
+        e.rir ? `RIR ${e.rir}` : '', e.restSec, e.note || '', p.archivedAt ? 'si' : '',
+      ]));
+    }
+  }
+  return rows;
+}
+
+/** Riscrive il tab «Schede» quando le schede sono cambiate. Mai con un elenco vuoto se non ne ha mai inviate. */
+export async function syncPrograms(programs) {
+  if (!isConfigured() || !navigator.onLine) return false;
+  const rows = programRows(programs);
+  const sent = lsGet('fulcro.progSent', '');
+  const st = getSettings();
+  const signature = JSON.stringify([st.scriptUrl || st.sheetUrl, rows]);
+  if (signature === sent || (!rows.length && !sent)) return false;
+  await writeTab(PROG_TAB, [PROG_HEADER, ...rows]);
+  lsSet('fulcro.progSent', signature);
+  return true;
+}
+
 /* ------------------------------ lettura storico ------------------------------ */
 
 function serialToDate(v) {

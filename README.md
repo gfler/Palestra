@@ -23,6 +23,8 @@ Il metodo vecchio (OAuth con Client ID, token di un'ora) è ancora disponibile n
 `Data | Ora | Scheda | Esercizio | Carico_kg | Rep_Totali | Rep_Valide | Tempo_Ecc_Medio_s | Tempo_Conc_Medio_s | Angolo_Min_Medio | Deviazione_Traiettoria | Verdetto_Tecnico | Note` + **Perdita_Velocita_Pct** (14ª colonna, stima di fatica).
 Con l'opzione attiva viene creato anche il tab `Riepilogo_Settimanale` (serie, rep, tonnellaggio e medie per esercizio e settimana).
 
+Le schede vengono copiate nel tab `Schede` a ogni modifica (una riga per esercizio).
+
 ## Come filmare
 - Telefono fermo, di **lato** (circa 90°), all'altezza dell'anca, tutto il corpo in inquadratura, buona luce.
 - Il lato più visibile (destro/sinistro) viene scelto da solo.
