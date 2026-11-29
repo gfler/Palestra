@@ -79,7 +79,7 @@ async function shoot(pose) {
       if (facing === 'user') { x.translate(cv.width, 0); x.scale(-1, 1); }
       x.drawImage(video, 0, 0);
       cv.toBlob(async (blob) => {
-        if (blob) { await idb.put('photos', { id: `${Date.now()}`, date: new Date().toISOString(), pose, blob }); toast('Foto salvata sul telefono ✓', 'ok'); }
+        if (blob) { await idb.put('photos', { id: `${Date.now()}`, date: new Date().toISOString(), pose, blob }); toast('Foto salvata sul telefono', 'ok'); }
         dlg.close();
       }, 'image/jpeg', 0.88);
     }

@@ -8,6 +8,7 @@ import { renderStats } from './viewStats.js';
 import { renderDiet, initDiet } from './viewDiet.js';
 import { onAnalyzeTechnique, guessProfile } from './exDetail.js';
 import { loadDb } from './exdb.js';
+import { smoothTabs, autoSmooth } from './kokonut.js';
 import { saveTextFile, onBackButton, isNative } from './native.js';
 
 const VIEWS = {
@@ -26,6 +27,7 @@ export function goto(view, { scroll = true } = {}) {
   document.body.dataset.view = view;
   $$('#tabbar button').forEach((b) => { const on = b.dataset.view === view; b.setAttribute('aria-current', on ? 'page' : 'false'); b.classList.toggle('on', on); });
   if (VIEWS[view].render) VIEWS[view].render();
+  autoSmooth();
   try { localStorage.setItem('fulcro.view', view); } catch { /* ignora */ }
   if (scroll) window.scrollTo({ top: 0 });
 }
@@ -34,10 +36,11 @@ function buildTabbar() {
   const bar = $('#tabbar');
   bar.replaceChildren(...Object.entries(VIEWS).map(([k, v]) => h('button', {
     type: 'button', dataset: { view: k }, 'aria-label': v.label, onclick: () => goto(k),
-  }, icon(v.icon, 24), h('span', {}, v.label), k === 'train' ? h('i', { class: 'tab-dot', hidden: true }) : null)));
+  }, icon(v.icon, 22), h('span', {}, v.label), k === 'train' ? h('i', { class: 'tab-dot', hidden: true }) : null)));
+  smoothTabs(bar, 'button', (b) => b.classList.contains('on'), { cls: 'ind-tab' });
 }
 
-const APP_VERSION = '3.5';
+const APP_VERSION = '3.6';
 
 function bindSettings() {
   const ver = $('#verLabel');
@@ -71,7 +74,7 @@ function bindSettings() {
       if (!f) return;
       try {
         const res = store.importBackup(await f.text());
-        toast(`Ripristino: ${res.workouts} allenamenti e ${res.programs} schede aggiunti ✓`, 'ok', 5000);
+        toast(`Ripristino: ${res.workouts} allenamenti e ${res.programs} schede aggiunti`, 'ok', 5000);
         goto(current, { scroll: false });
       } catch (e) { toast(e.message, 'error', 5000); }
     });

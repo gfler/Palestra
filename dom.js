@@ -1,6 +1,8 @@
 // dom.js — piccoli attrezzi condivisi dalle schermate di allenamento.
 // Il testo dell'utente passa sempre da textContent, mai da innerHTML.
 
+import { holdToConfirm } from './kokonut.js';
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -107,15 +109,7 @@ export function openSheet({ title, content, foot, onClose, wide = false }) {
   return { el: dlg, body, close: () => { if (dlg.open) dlg.close(); } };
 }
 
-/** Conferma a due tocchi, senza finestre del browser. */
-export function confirmTap(btn, label, action) {
-  let armed = false, t;
-  const original = btn.textContent;
-  btn.addEventListener('click', (e) => {
-    e.preventDefault();
-    if (!armed) {
-      armed = true; btn.textContent = label; btn.dataset.armed = '1';
-      t = setTimeout(() => { armed = false; btn.textContent = original; delete btn.dataset.armed; }, 3500);
-    } else { clearTimeout(t); armed = false; action(); }
-  });
+/** Conferma tenendo premuto (Hold Button di Kokonut UI, portato in kokonut.js). */
+export function confirmTap(btn, _label, action) {
+  holdToConfirm(btn, { holdingLabel: 'Tieni premuto…', doneLabel: 'Fatto', onDone: action });
 }

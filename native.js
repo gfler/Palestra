@@ -92,7 +92,7 @@ export async function scheduleRest(endsAt, label) {
       const LN = await notifs();
       if (!LN) return;
       await LN.cancel({ notifications: [{ id: REST_ID }] }).catch(() => {});
-      await LN.schedule({ notifications: [{ id: REST_ID, title: 'Recupero finito — via!', body: label || 'Prossima serie', channelId: 'rest', schedule: { at: new Date(endsAt), allowWhileIdle: true }, smallIcon: 'ic_stat_fulcro', autoCancel: true }] });
+      await LN.schedule({ notifications: [{ id: REST_ID, title: 'Recupero finito', body: label || 'Prossima serie', channelId: 'rest', schedule: { at: new Date(endsAt), allowWhileIdle: true }, smallIcon: 'ic_stat_fulcro', autoCancel: true }] });
     } catch (e) { console.warn('Notifica recupero non programmata', e); }
     return;
   }
@@ -111,7 +111,7 @@ export async function notifyRestDone(label) {
     if (Notification.permission !== 'granted') return;
     const reg = await navigator.serviceWorker?.getRegistration();
     const opt = { body: label || 'Prossima serie', tag: 'rest', renotify: true, vibrate: [220, 90, 220], icon: 'icons/icon-192.png' };
-    if (reg) await reg.showNotification('Recupero finito — via!', opt); else new Notification('Recupero finito — via!', opt);
+    if (reg) await reg.showNotification('Recupero finito', opt); else new Notification('Recupero finito', opt);
   } catch { /* non supportato */ }
 }
 

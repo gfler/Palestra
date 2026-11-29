@@ -87,3 +87,8 @@ Link fisso da aprire sul telefono:
 - Nell'APK MediaPipe e il modello di posa sono inclusi: l'analisi funziona anche senza rete.
 - I dati dell'APK sono separati da quelli della versione web: per portarli, ⚙ → «Scarica backup» nel browser e «Ripristina da backup» nell'app.
 - Firma: `android-app/fulcro-release.jks` (password `fulcro-apk`), fissa per permettere gli aggiornamenti. Il repository è pubblico, quindi la chiave è visibile: per un uso personale va bene; se vuoi una chiave privata, crea i secret `KEYSTORE_BASE64` e `KEYSTORE_PASSWORD` (alias `fulcro`) e il workflow userà quella. Cambiare chiave richiede di disinstallare l'app una volta.
+
+## Grafica (v3.6)
+- Pulizia del design con [unslop](https://github.com/heydamir/unslop) di Damir Sokolovsky (@heydamir), CC BY 4.0.
+- Componenti portati da [Kokonut UI](https://kokonutui.com) (MIT) in JavaScript puro, file `kokonut.js`: Hold Button (tieni premuto per eliminare/scartare), Smooth Tab (indicatore che scorre su barra e selettori), Save Status (badge di Google Sheets).
+- Font inclusi nell'app (`fonts/`: Instrument Sans e Geist Mono, licenza OFL): niente più Google Fonts, funzionano offline anche nell'APK.

@@ -195,7 +195,7 @@ export class HudRenderer {
     const lx = b.x + Math.cos(mid) * (r + 20 * s);
     const ly = b.y + Math.sin(mid) * (r + 20 * s);
     const text = `${Math.round(val)}°`;
-    ctx.font = `700 ${13 * s}px "Bricolage Grotesque", system-ui, sans-serif`;
+    ctx.font = `700 ${13 * s}px "Geist Mono", system-ui, sans-serif`;
     const tw = ctx.measureText(text).width;
     ctx.fillStyle = 'rgba(8,10,14,0.82)';
     roundRect(ctx, lx - tw / 2 - 5 * s, ly - 10 * s, tw + 10 * s, 20 * s, 6 * s); ctx.fill();
@@ -295,7 +295,7 @@ export class HudRenderer {
     ctx.beginPath(); ctx.arc(x + 16 * s, y + bh / 2, 5 * s, 0, Math.PI * 2); ctx.fill();
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fff';
-    ctx.font = `700 ${14 * s}px "Bricolage Grotesque", system-ui, sans-serif`;
+    ctx.font = `700 ${14 * s}px "Geist Mono", system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.fillText(repTxt, x + 28 * s, y + bh / 2 + 0.5);
     ctx.font = `600 ${13 * s}px "Instrument Sans", system-ui, sans-serif`;
@@ -303,7 +303,7 @@ export class HudRenderer {
     ctx.textAlign = 'center';
     ctx.fillText(phTxt, x + bw * 0.58, y + bh / 2 + 0.5);
     ctx.textAlign = 'right';
-    ctx.font = `700 ${14 * s}px "Bricolage Grotesque", system-ui, sans-serif`;
+    ctx.font = `700 ${14 * s}px "Geist Mono", system-ui, sans-serif`;
     ctx.fillStyle = phaseColor(ph);
     ctx.fillText(time, x + bw - 14 * s, y + bh / 2 + 0.5);
     ctx.restore();
