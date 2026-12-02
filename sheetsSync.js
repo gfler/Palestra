@@ -171,6 +171,8 @@ async function scall(payload) {
   return j;
 }
 
+export { scall as callScript }; // usata da garmin.js (stesso URL e stessa parola segreta del foglio)
+
 /* ------------------------------ primitive (uguali per i due metodi) ------------------------------ */
 
 async function ensureTab(id, title) {

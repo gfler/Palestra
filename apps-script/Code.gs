@@ -9,6 +9,9 @@
 //  4. Autorizza (Avanzate → Vai al progetto → Consenti). Copia l'URL che finisce con /exec.
 //  5. In Fulcro: Impostazioni → Google Sheets → incolla URL e chiave → «Prova collegamento».
 //
+// Garmin (opzionale, Fulcro 4.1): Impostazioni progetto (ingranaggio) → Proprietà dello script → aggiungi
+//  INTERVALS_KEY = la tua API key di intervals.icu (Impostazioni → Developer Settings). Poi ripubblica (riga sotto).
+//
 // Se modifichi lo script: Esegui il deployment → Gestisci deployment → matita → Versione: «Nuova versione».
 // L'URL resta lo stesso.
 const CHIAVE = 'cambiami';
@@ -64,6 +67,16 @@ function doPost(e) {
           sh.getRange(1, 1, rows.length, w).setValues(rows.map((r) => r.concat(new Array(w - r.length).fill(''))));
         }
         out = { ok: true };
+        break;
+      }
+      case 'wellness': {
+        // Garmin → intervals.icu → qui → Fulcro. La chiave di intervals.icu sta solo nelle Proprietà dello script.
+        const ik = PropertiesService.getScriptProperties().getProperty('INTERVALS_KEY');
+        if (!ik) throw new Error('Chiave intervals.icu mancante: Proprietà dello script → INTERVALS_KEY');
+        const url = 'https://intervals.icu/api/v1/athlete/0/wellness?oldest=' + encodeURIComponent(req.from) + '&newest=' + encodeURIComponent(req.to);
+        const resp = UrlFetchApp.fetch(url, { headers: { Authorization: 'Basic ' + Utilities.base64Encode('API_KEY:' + ik) }, muteHttpExceptions: true });
+        if (resp.getResponseCode() !== 200) throw new Error('intervals.icu ha risposto ' + resp.getResponseCode());
+        out = { ok: true, days: JSON.parse(resp.getContentText()) };
         break;
       }
       default:
