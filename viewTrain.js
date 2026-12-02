@@ -15,6 +15,7 @@ import { renderWorkoutImage } from './shareCard.js';
 import { openCheckin, applyCheckin } from './checkin.js';
 import { openCoach } from './viewCoach.js';
 import { resolve } from './exdb.js';
+import { mountHealthCard } from './viewHealth.js';
 
 const deloadOn = () => { try { return localStorage.getItem('fulcro.deload') === '1'; } catch { return false; } };
 const setDeload = (v) => { try { localStorage.setItem('fulcro.deload', v ? '1' : '0'); } catch { /* ignora */ } };
@@ -264,6 +265,8 @@ function renderHome() {
     h('p', { class: 'lede' }, workouts.length
       ? `${thisWeek.length} ${thisWeek.length === 1 ? 'allenamento' : 'allenamenti'} questa settimana · ${fmtNum(thisWeek.reduce((a, w) => a + workoutVolume(w), 0))} kg di volume.`
       : 'Inserisci la tua scheda, registra serie e recuperi, guarda i progressi nel tempo.')));
+  const healthHost = h('div', { class: 'health-host' });
+  nodes.push(healthHost);
   if (workouts.length) nodes.push(weekStrip(workouts));
 
   if (!prog) {
@@ -323,6 +326,7 @@ function renderHome() {
           h('span', { class: 'wo-n' }, `${fmtNum(workoutVolume(w))} kg`, h('small', {}, `${workoutSets(w)} serie`)))))) ));
   }
   r.replaceChildren(...nodes);
+  mountHealthCard(healthHost);
 }
 
 export function openWorkoutDetail(w) {

@@ -1374,3 +1374,20 @@ dialog.sheet.fx[open] { animation: none; }
 .hbar:nth-child(5) .hbar-t i { animation-delay: 160ms; } .hbar:nth-child(n+6) .hbar-t i { animation-delay: 200ms; }
 @keyframes hbar-grow { from { transform: scaleX(0); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .hbar-t i { animation: none; } }
+
+/* ---------- Fulcro 4.1 · Stato di oggi ---------- */
+.health-host:empty { display: none; }
+.health-card { cursor: pointer; display: grid; gap: 10px; position: relative; overflow: hidden; }
+.hs-head { display: flex; align-items: center; justify-content: flex-start; gap: 12px; text-align: left; }
+.hs-title { display: grid; gap: 2px; }
+.hs-orb { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 4px rgba(156, 158, 147, 0.16); }
+.hs-orb[data-state="green"] { background: var(--good); box-shadow: 0 0 0 4px rgba(69, 212, 131, 0.2), 0 0 18px rgba(69, 212, 131, 0.45); }
+.hs-orb[data-state="yellow"] { background: var(--amber); box-shadow: 0 0 0 4px rgba(255, 181, 71, 0.2), 0 0 18px rgba(255, 181, 71, 0.45); }
+.hs-orb[data-state="red"] { background: var(--bad); box-shadow: 0 0 0 4px rgba(255, 93, 108, 0.2), 0 0 18px rgba(255, 93, 108, 0.45); }
+.hs-headline { color: var(--muted); font-size: 14px; }
+.hs-advice { font-weight: 600; }
+.hs-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.hs-kpis .kpi { position: relative; }
+.hs-delta { font-style: normal; font-size: 12px; color: var(--muted); }
+.hs-charts { display: grid; gap: 18px; }
+.hs-chart h3 { margin-bottom: 6px; }

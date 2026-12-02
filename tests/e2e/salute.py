@@ -18,7 +18,7 @@ def days(n=30, last=None, end=None, **base):
         out.append(d)
     return out
 
-def make(p, reply, seed_cache=None, reduced=False):
+def make(p, reply, seed_cache=None, reduced=False, configured=True):
     """Apre l'app con lo script finto; reply() ritorna il JSON della risposta (dict) o None per simulare la rete assente."""
     b = p.chromium.launch()
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block',
@@ -30,7 +30,8 @@ def make(p, reply, seed_cache=None, reduced=False):
     ctx.route('https://script.google.com/**', handler)
     pg = ctx.new_page()
     pg.goto(URL)
-    init = {'fulcro.scriptUrl': json.dumps(SCRIPT_URL), 'fulcro.scriptKey': json.dumps('k'), 'fulcro.splash': '1'}
+    init = {'fulcro.splash': '1'}
+    if configured: init.update({'fulcro.scriptUrl': json.dumps(SCRIPT_URL), 'fulcro.scriptKey': json.dumps('k')})
     if seed_cache is not None: init['fulcro.health'] = json.dumps(seed_cache)
     pg.evaluate("o => { for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); }", init)
     pg.reload()
@@ -50,7 +51,62 @@ def test_settings(p):
     pg.wait_for_function("document.querySelector('#garminMsg').textContent.includes('INTERVALS_KEY')", timeout=5000)
     b.close()
 
-TESTS = [test_settings]
+def cache_of(ds, hours_ago=0):
+    return {'days': [{'date': d['id'], 'hrv': d.get('hrv'), 'restingHR': d.get('restingHR'), 'sleepSecs': d.get('sleepSecs'), 'steps': d.get('steps')} for d in ds],
+            'updatedAt': int((time.time() - hours_ago * 3600) * 1000)}
+
+def card_text(pg):
+    pg.wait_for_selector('.health-card', timeout=5000)
+    pg.wait_for_timeout(500)
+    return pg.inner_text('.health-card')
+
+def test_card_yellow(p):
+    # HRV −18% sulla norma, il resto normale → un solo giallo
+    b, pg = make(p, lambda: {'ok': True, 'days': days(30, last={'hrv': 49})})
+    t = card_text(pg)
+    assert 'Stato di oggi' in t, t
+    assert 'HRV −18%' in t, t
+    assert pg.locator('.hs-orb[data-state="yellow"]').count() == 1
+    pg.screenshot(path=f'{OUT}/salute-yellow.png')
+    b.close()
+
+def test_card_offline_uses_cache(p):
+    ds = days(30, last={'hrv': 49})
+    b, pg = make(p, lambda: None, seed_cache=cache_of(ds, hours_ago=5))
+    t = card_text(pg)
+    assert 'aggiornato alle' in t, t
+    assert pg.locator('.hs-orb[data-state="yellow"]').count() == 1
+    b.close()
+
+def test_card_yesterday(p):
+    ds = days(30, end=dt.date.today() - dt.timedelta(days=1))
+    b, pg = make(p, lambda: {'ok': True, 'days': ds})
+    assert 'ieri' in card_text(pg)
+    b.close()
+
+def test_card_learning(p):
+    b, pg = make(p, lambda: {'ok': True, 'days': days(5)})
+    t = card_text(pg)
+    assert 'Sto imparando la tua norma (4/10 giorni)' in t, t
+    assert pg.locator('.hs-orb[data-state="learning"]').count() == 1
+    b.close()
+
+def test_card_hidden_when_not_configured(p):
+    b, pg = make(p, lambda: {'ok': True, 'days': days(30)}, configured=False)
+    assert pg.locator('.health-card').count() == 0
+    b.close()
+
+def test_sheet_has_four_charts(p):
+    b, pg = make(p, lambda: {'ok': True, 'days': days(30)})
+    card_text(pg)
+    pg.click('.health-card')
+    pg.wait_for_selector('dialog.sheet .chart', timeout=5000)
+    pg.wait_for_timeout(1500)
+    assert pg.locator('dialog.sheet .chart').count() == 4
+    pg.screenshot(path=f'{OUT}/salute-sheet.png')
+    b.close()
+
+TESTS = [test_settings, test_card_yellow, test_card_offline_uses_cache, test_card_yesterday, test_card_learning, test_card_hidden_when_not_configured, test_sheet_has_four_charts]
 
 if __name__ == '__main__':
     srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8123', '--bind', '127.0.0.1'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

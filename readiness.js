@@ -80,7 +80,7 @@ export function computeReadiness(days, todayISO) {
     return `sonno ${fmtSleep(s.value)}`;
   };
   const shown = signals.filter((s) => s.level !== 'ok');
-  const headline = (shown.length ? shown : signals).map(text).join(' · ');
+  const headline = shown.length ? shown.map(text).join(' · ') : 'Tutto in linea con la tua media.';
   const advice = state === 'green' ? 'Oggi vai pure normale.' : state === 'yellow' ? 'Meglio un RIR in più, senza forzare.' : 'Oggi meglio una seduta leggera o recupero.';
   return { state, isToday, usedDate: used.date, daysOfData, signals, headline, advice };
 }

@@ -72,3 +72,6 @@ test('sleepSuggestion', () => {
   assert.equal(sleepSuggestion({ sleepSecs: null }), null);
   assert.equal(sleepSuggestion(null), null);
 });
+test('verde: la frase non elenca valori a zero', () => {
+  assert.equal(computeReadiness(mk(14), T).headline, 'Tutto in linea con la tua media.');
+});
