@@ -13,6 +13,7 @@ import { pickExercise } from './exDetail.js';
 import { isNative, saveTextFile, shareBlob } from './native.js';
 import { logVideoSet } from './viewTrain.js';
 import { openRecorder } from './recorder.js';
+import { refresh as refreshGarmin } from './garmin.js';
 import { renderSetImage } from './shareCard.js';
 import { buildTrace, saveTrace, findGhost, compareRows, drawGhost } from './ghost.js';
 
@@ -1423,6 +1424,19 @@ $('#btnConnect').addEventListener('click', async () => {
   } catch (e) {
     msg.textContent = explain(e);
   }
+});
+
+$('#btnGarmin').addEventListener('click', async () => {
+  const msg = $('#garminMsg');
+  const f = readSettingsForm();
+  if (!sheets.isScriptUrl(f.scriptUrl)) { msg.textContent = 'Compila prima l\'URL dello script qui sopra (Google Sheets).'; return; }
+  sheets.saveSettings(f);
+  msg.textContent = 'Contatto intervals.icu tramite lo script…';
+  const r = await refreshGarmin({ force: true });
+  // gli errori di intervals.icu (chiave mancante, risposta non valida) arrivano già spiegati dallo script; non vanno scambiati con la parola segreta del foglio
+  if (r.error) { msg.textContent = /intervals/i.test(r.error.message || '') ? r.error.message : explain(r.error); return; }
+  const hh = new Date(r.updatedAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  msg.textContent = r.days.length ? `Collegato · ${r.days.length} giorni di dati, aggiornato alle ${hh}.` : 'Collegato, ma intervals.icu non ha ancora dati: controlla che Garmin sia collegato con «Salute» attivo.';
 });
 
 $('#btnCopyScript').addEventListener('click', async () => {

@@ -299,6 +299,17 @@
       </div>
       <p id="connectMsg" class="hint" role="status"></p>
 
+      <h3>Garmin (via intervals.icu)</h3>
+      <p class="hint">Fulcro legge sonno, HRV, battito a riposo e passi dal tuo Garmin. La chiave di intervals.icu resta nello script del foglio, mai sul telefono.</p>
+      <ol class="steps">
+        <li>Su <b>intervals.icu</b> collega Garmin con «Attività», «Salute» e «Allenamenti pianificati» attivi.</li>
+        <li>In intervals.icu: Impostazioni → <b>Developer Settings</b> → copia la API key.</li>
+        <li>Nello script del foglio: Impostazioni progetto (ingranaggio) → <b>Proprietà dello script</b> → aggiungi <code>INTERVALS_KEY</code> con quella chiave.</li>
+        <li>Ripubblica lo script come <b>nuova versione</b> (Esegui il deployment → Gestisci deployment), poi tocca qui sotto.</li>
+      </ol>
+      <div class="dlg-row"><button id="btnGarmin" class="btn btn-ghost" type="button">Prova collegamento Garmin</button></div>
+      <p id="garminMsg" class="hint" role="status"></p>
+
       <h3>Allenamento</h3>
       <label class="field field-wide"><span>La tua altezza (cm) — serve per la velocità del bilanciere</span><input id="setHeight" type="number" inputmode="numeric" min="120" max="230" placeholder="es. 178"></label>
       <label class="field field-wide"><span>Incremento di carico suggerito</span>
