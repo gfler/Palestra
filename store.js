@@ -75,7 +75,9 @@ export function cleanWorkout(w) {
   const pr = w.prep && typeof w.prep === 'object' ? w.prep : {};
   const idx = (a) => (Array.isArray(a) ? a.slice(0, 30).map((x) => Math.round(Number(x))).filter((x) => Number.isInteger(x) && x >= 0 && x < 30) : []);
   out.prep = { warm: idx(pr.warm), cool: idx(pr.cool) };
-  if (w.checkin && typeof w.checkin === 'object') out.checkin = { energy: str(w.checkin.energy, 10), sleep: str(w.checkin.sleep, 10), pain: str(w.checkin.pain, 20) };
+  if (w.checkin && typeof w.checkin === 'object') out.checkin = { energy: str(w.checkin.energy, 10), sleep: str(w.checkin.sleep, 10), pain: str(w.checkin.pain, 20), light: !!w.checkin.light };
+  const rd = w.readiness; // semaforo di recupero di quel giorno (Fulcro 4.1)
+  if (rd && typeof rd === 'object' && ['green', 'yellow', 'red'].includes(rd.state) && typeof rd.date === 'string') out.readiness = { state: rd.state, date: str(rd.date, 10) };
   const r = w.rest;
   if (r && typeof r === 'object' && Number.isFinite(+r.endsAt)) out.rest = { endsAt: +r.endsAt, total: nnum(r.total, 1, 3600, 60), label: str(r.label, 80) };
   return out;

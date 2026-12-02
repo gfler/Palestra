@@ -15,7 +15,7 @@ import { renderWorkoutImage } from './shareCard.js';
 import { openCheckin, applyCheckin } from './checkin.js';
 import { openCoach } from './viewCoach.js';
 import { resolve } from './exdb.js';
-import { mountHealthCard } from './viewHealth.js';
+import { mountHealthCard, getTodayReadiness } from './viewHealth.js';
 
 const deloadOn = () => { try { return localStorage.getItem('fulcro.deload') === '1'; } catch { return false; } };
 const setDeload = (v) => { try { localStorage.setItem('fulcro.deload', v ? '1' : '0'); } catch { /* ignora */ } };
@@ -189,7 +189,7 @@ export function planExercise(pe, deload = false) {
   };
 }
 
-export function startWorkout(program, day, { deload = false, checkin = null } = {}) {
+export function startWorkout(program, day, { deload = false, checkin = null, readiness = null } = {}) {
   const W = {
     id: uid(), programId: program ? program.id : null, programName: program ? program.name : '',
     dayId: day ? day.id : null, dayName: day ? `${day.name}${deload ? ' (scarico)' : ''}` : 'Allenamento libero',
@@ -197,6 +197,7 @@ export function startWorkout(program, day, { deload = false, checkin = null } = 
     exercises: day ? day.exercises.map((e) => planExercise(e, deload)) : [], prep: { warm: [], cool: [] },
   };
   if (checkin) { W.checkin = checkin; applyCheckin(W, checkin); }
+  if (readiness && readiness.result && readiness.result.state !== 'learning') W.readiness = { state: readiness.result.state, date: readiness.result.usedDate };
   store.setActive(W); store.saveActive();
   holdScreen();
   render();
@@ -282,7 +283,7 @@ function renderHome() {
       h('div', { class: 'card-head' }, h('h2', {}, prog.name), h('button', { class: 'link-btn', type: 'button', onclick: () => goProg() }, 'Gestisci')),
       prog.days.length ? h('div', { class: 'day-list' }, prog.days.map((d, i) => {
         const last = workouts.filter((w) => w.dayId === d.id).at(-1);
-        return h('button', { class: `day-btn${i === nextIdx ? ' next' : ''}`, type: 'button', onclick: async () => { const c = await openCheckin(d.name); if (c === false) return; startWorkout(prog, d, { deload: deloadOn(), checkin: c }); } },
+        return h('button', { class: `day-btn${i === nextIdx ? ' next' : ''}`, type: 'button', onclick: async () => { const rd = getTodayReadiness(); const c = await openCheckin(d.name, { readiness: rd }); if (c === false) return; startWorkout(prog, d, { deload: deloadOn(), checkin: c, readiness: rd }); } },
           h('span', { class: 'day-t' }, i === nextIdx ? h('em', { class: 'next-tag' }, 'Prossimo') : null, h('b', {}, d.name), h('small', {}, i === nextIdx ? `${d.exercises.slice(0, 3).map((e) => e.name).join(' · ')}${d.exercises.length > 3 ? ` · +${d.exercises.length - 3}` : ''}` : `${d.exercises.length} esercizi${last ? ` · ultima volta ${fmtDay(last.startedAt)}` : ''}`)),
           icon('play', 22));
       })) : h('p', { class: 'muted' }, 'Questa scheda non ha ancora giorni: aggiungili da «Gestisci».'),

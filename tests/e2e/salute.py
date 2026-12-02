@@ -106,7 +106,66 @@ def test_sheet_has_four_charts(p):
     pg.screenshot(path=f'{OUT}/salute-sheet.png')
     b.close()
 
-TESTS = [test_settings, test_card_yellow, test_card_offline_uses_cache, test_card_yesterday, test_card_learning, test_card_hidden_when_not_configured, test_sheet_has_four_charts]
+SEED_PROGRAM = """async () => { const s = await import('./store.js'); const p = s.newProgram('Test');
+  p.days = [{ id: 'd1', name: 'Upper A', exercises: [{ name: 'Panca piana', sets: 3, repMin: 8, repMax: 10, rir: '2', restSec: 90 }] }];
+  s.saveProgram(p, { makeActive: true }); }"""
+
+def open_checkin(p, reply, configured=True):
+    b, pg = make(p, reply, configured=configured)
+    pg.evaluate(SEED_PROGRAM)
+    pg.reload()
+    pg.wait_for_selector('.day-btn', timeout=5000)
+    if configured: card_text(pg)
+    pg.click('.day-btn')
+    pg.wait_for_selector('dialog.checkin', timeout=5000)
+    pg.wait_for_timeout(700)
+    return b, pg
+
+def ci_value(pg, title):
+    return pg.locator('.ci-q', has_text=title).locator('button[aria-checked="true"]').inner_text()
+
+RED = lambda: {'ok': True, 'days': days(30, last={'hrv': 47, 'sleepSecs': 19800})}
+
+def test_checkin_red_prefills_sleep_and_offers_light(p):
+    b, pg = open_checkin(p, RED)
+    assert ci_value(pg, 'Sonno') == 'Scarso', ci_value(pg, 'Sonno')       # suggerito dal dato Garmin, visibile e modificabile
+    assert pg.locator('dialog.checkin >> text=Usa seduta leggera').count() == 1
+    pg.screenshot(path=f'{OUT}/salute-checkin-red.png')
+    b.close()
+
+def test_checkin_red_without_tap_changes_nothing(p):
+    # solo HRV in rosso, sonno normale: senza toccare «Usa seduta leggera» la seduta resta quella della scheda
+    b, pg = open_checkin(p, lambda: {'ok': True, 'days': days(30, last={'hrv': 47})})
+    assert ci_value(pg, 'Sonno') == 'Buono'
+    pg.click('dialog.checkin >> text=Inizia')
+    pg.wait_for_timeout(800)
+    assert 'fermati alla base del range' not in pg.inner_text('body')
+    active = pg.evaluate("localStorage.getItem('fulcro.active')")
+    assert '"readiness":{"state":"red"' in active, active[:400]          # il semaforo resta nel diario
+    b.close()
+
+def test_checkin_red_light_button_applies_light_session(p):
+    b, pg = open_checkin(p, RED)
+    pg.click('dialog.checkin >> text=Usa seduta leggera')
+    pg.click('dialog.checkin >> text=Inizia')
+    pg.wait_for_function("document.body.innerText.includes('Oggi seduta leggera: fermati alla base del range')", timeout=5000)
+    b.close()
+
+def test_checkin_green_has_no_light_row(p):
+    b, pg = open_checkin(p, lambda: {'ok': True, 'days': days(30)})
+    assert ci_value(pg, 'Sonno') == 'Buono'
+    assert pg.locator('dialog.checkin >> text=Usa seduta leggera').count() == 0
+    b.close()
+
+def test_checkin_without_garmin_is_unchanged(p):
+    b, pg = open_checkin(p, lambda: None, configured=False)
+    assert ci_value(pg, 'Sonno') == 'Ok'
+    assert pg.locator('dialog.checkin >> text=Usa seduta leggera').count() == 0
+    b.close()
+
+TESTS = [test_settings, test_card_yellow, test_card_offline_uses_cache, test_card_yesterday, test_card_learning, test_card_hidden_when_not_configured, test_sheet_has_four_charts,
+         test_checkin_red_prefills_sleep_and_offers_light, test_checkin_red_without_tap_changes_nothing, test_checkin_red_light_button_applies_light_session, test_checkin_green_has_no_light_row, test_checkin_without_garmin_is_unchanged]
+
 
 if __name__ == '__main__':
     srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8123', '--bind', '127.0.0.1'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -116,7 +175,7 @@ if __name__ == '__main__':
         with sync_playwright() as p:
             for t in TESTS:
                 try: t(p); print('PASS', t.__name__)
-                except Exception as e: failed += 1; print('FAIL', t.__name__, '->', str(e).splitlines()[0][:300])
+                except Exception as e: failed += 1; print('FAIL', t.__name__, '->', (str(e).splitlines() or [repr(e)])[0][:300])
     finally:
         srv.terminate()
     sys.exit(1 if failed else 0)
