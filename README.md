@@ -116,3 +116,28 @@ Nessuna funzione nuova: la 4.0 chiude la base con un sistema di animazioni unico
 - **Progressi**: calendario che si accende a cascata, linee che si disegnano, barre che crescono.
 - **Tecnica**: lo scheletro si traccia articolazione per articolazione quando arriva l'analisi.
 File nuovo: `motion.js`.
+
+## Novità 4.1 — Salute (extra: la base 4.0 non cambia)
+Fulcro legge i dati del tuo Garmin e li usa per dirti come stai e se oggi ha senso spingere. Gli allenamenti restano interamente in Fulcro: il Garmin lavora solo in background.
+
+**Collegare Garmin (una volta sola)** — Garmin → intervals.icu (gratis) → il tuo Apps Script → Fulcro. La chiave di intervals.icu resta nello script, mai sul telefono.
+1. Su intervals.icu collega Garmin con «Attività», «Salute» e «Allenamenti pianificati» attivi.
+2. In intervals.icu: Impostazioni → Developer Settings → copia la API key.
+3. Nello script del foglio: Impostazioni progetto → Proprietà dello script → aggiungi `INTERVALS_KEY`.
+4. Ripubblica lo script come nuova versione (incolla di nuovo `apps-script/Code.gs`: contiene la nuova operazione `wellness`), poi Impostazioni → «Prova collegamento Garmin».
+
+**Stato di oggi** (in cima ad Allenamento): sonno, HRV, battito a riposo e passi, ognuno confrontato con la tua mediana degli ultimi 28 giorni. Toccandolo vedi l'andamento.
+
+**Semaforo di recupero** — verde, giallo o rosso rispetto alla *tua* norma. Servono almeno 10 giorni di dati: prima dice solo che sta imparando.
+| Segnale | Giallo | Rosso |
+|---|---|---|
+| HRV | −10% sulla mediana | −20% |
+| Battito a riposo | +4 bpm | +7 bpm |
+| Sonno | sotto 6 h | sotto 5 h |
+Rosso con un segnale rosso o due gialli; giallo con un solo giallo; con meno di due segnali al massimo giallo. È un'indicazione orientativa: l'HRV da orologio non è una misura clinica.
+
+**Check-in e seduta leggera**: il sonno si precompila dal Garmin (solo se il dato è di oggi) e, con il semaforo rosso, compare «Usa seduta leggera» (base del range, RIR 2, stesso carico). Fulcro non cambia mai carichi o schede da solo: se il sonno precompilato è «Scarso» vale la regola già esistente del check-in, ed è visibile e modificabile prima di toccare «Inizia».
+
+**Fluid glass**: vetro sfumato solo su scheda «Stato di oggi», barra in basso e pannelli; l'indicatore della barra si allunga come una goccia tra le voci e la sfera del semaforo respira. Il blur pesa più delle altre animazioni, quindi si spegne da solo se l'app va a scatti o con «riduci movimento». Per forzarlo: `localStorage.setItem('fulcro.glass', 'on')` oppure `'off'`.
+
+File nuovi: `garmin.js`, `readiness.js`, `viewHealth.js`, `glass.js`, `glass.css`. Prove: `node --test tests/*.test.mjs` e `python3 tests/e2e/salute.py` (serve Playwright).
