@@ -1,0 +1,37 @@
+/* glass.css — «fluid glass» di Fulcro 4.1. Vetro solo su tre superfici: scheda «Stato di oggi», barra in basso, pannelli.
+   Il blur pesa più del resto del movimento di Fulcro: per questo non è su altre card e si spegne da solo (vedi glass.js). */
+
+.glass, .tabbar, dialog.sheet {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)), rgba(24, 26, 22, 0.55);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.14); border-top-color: rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.tabbar { border: 0; border-top: 1px solid rgba(255, 255, 255, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 -10px 30px rgba(0, 0, 0, 0.35); }
+dialog.sheet { background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)), rgba(24, 26, 22, 0.78); border-bottom: 0; }
+
+/* Degrado: vetro piatto con fondo pieno (app lenta, «riduci movimento», browser senza backdrop-filter) */
+[data-glass="flat"] .glass, [data-glass="flat"] .tabbar, [data-glass="flat"] dialog.sheet {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(24, 26, 22, 0.96);
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass, .tabbar, dialog.sheet { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(24, 26, 22, 0.96); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass, .tabbar, dialog.sheet { background: rgba(24, 26, 22, 0.96); }
+}
+
+/* Respiro del semaforo: una sola animazione lenta */
+.hs-orb { animation: hs-breathe 4s ease-in-out infinite; }
+@keyframes hs-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .hs-orb { animation: none; } }
+
+/* Riflesso di luce che segue il dito sulla scheda «Stato di oggi» (solo transform) */
+.health-card { --gx: 0px; --gy: 0px; }
+.health-card::after {
+  content: ""; position: absolute; top: -40%; left: -20%; width: 70%; height: 140%; pointer-events: none; z-index: 0;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.14), transparent);
+  transform: translate3d(var(--gx), var(--gy), 0); transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.health-card > * { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .health-card::after { display: none; } }

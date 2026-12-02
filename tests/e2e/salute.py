@@ -18,7 +18,7 @@ def days(n=30, last=None, end=None, **base):
         out.append(d)
     return out
 
-def make(p, reply, seed_cache=None, reduced=False, configured=True):
+def make(p, reply, seed_cache=None, reduced=False, configured=True, extra=None):
     """Apre l'app con lo script finto; reply() ritorna il JSON della risposta (dict) o None per simulare la rete assente."""
     b = p.chromium.launch()
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block',
@@ -33,6 +33,7 @@ def make(p, reply, seed_cache=None, reduced=False, configured=True):
     init = {'fulcro.splash': '1'}
     if configured: init.update({'fulcro.scriptUrl': json.dumps(SCRIPT_URL), 'fulcro.scriptKey': json.dumps('k')})
     if seed_cache is not None: init['fulcro.health'] = json.dumps(seed_cache)
+    if extra: init.update(extra)
     pg.evaluate("o => { for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); }", init)
     pg.reload()
     pg.wait_for_timeout(600)
@@ -165,6 +166,61 @@ def test_checkin_without_garmin_is_unchanged(p):
 
 TESTS = [test_settings, test_card_yellow, test_card_offline_uses_cache, test_card_yesterday, test_card_learning, test_card_hidden_when_not_configured, test_sheet_has_four_charts,
          test_checkin_red_prefills_sleep_and_offers_light, test_checkin_red_without_tap_changes_nothing, test_checkin_red_light_button_applies_light_session, test_checkin_green_has_no_light_row, test_checkin_without_garmin_is_unchanged]
+
+GLASS_ON = {'fulcro.glass': 'on'}   # forza il vetro: in headless la misura dei frame non è affidabile
+def bf(pg, sel):
+    return pg.evaluate("s => getComputedStyle(document.querySelector(s)).backdropFilter", sel)
+OK30 = lambda: {'ok': True, 'days': days(30)}
+
+def test_glass_only_on_three_surfaces(p):
+    b, pg = make(p, OK30, extra=GLASS_ON); card_text(pg)
+    assert 'blur(18px)' in bf(pg, '.health-card'), bf(pg, '.health-card')
+    assert 'blur' in bf(pg, '.tabbar')
+    assert bf(pg, '.card.empty') == 'none'                       # le altre card restano piene
+    pg.click('.health-card'); pg.wait_for_selector('dialog.sheet'); pg.wait_for_timeout(500)
+    assert 'blur' in bf(pg, 'dialog.sheet')
+    pg.screenshot(path=f'{OUT}/salute-glass.png')
+    b.close()
+
+def test_glass_flat_when_reduced_motion(p):
+    b, pg = make(p, OK30, reduced=True, extra=GLASS_ON); card_text(pg)
+    assert bf(pg, '.health-card') == 'none' and bf(pg, '.tabbar') == 'none'
+    assert pg.evaluate("getComputedStyle(document.querySelector('.hs-orb')).animationName") == 'none'
+    b.close()
+
+def test_glass_flat_attribute(p):
+    b, pg = make(p, OK30, extra=GLASS_ON); card_text(pg)
+    assert 'blur' in bf(pg, '.health-card')
+    pg.evaluate("document.documentElement.dataset.glass = 'flat'")
+    assert bf(pg, '.health-card') == 'none'
+    b.close()
+
+def test_orb_breathes(p):
+    b, pg = make(p, OK30, extra=GLASS_ON); card_text(pg)
+    assert pg.evaluate("getComputedStyle(document.querySelector('.hs-orb')).animationName") == 'hs-breathe'
+    b.close()
+
+def test_tab_indicator_is_a_drop(p):
+    b, pg = make(p, OK30, extra=GLASS_ON); card_text(pg)
+    pg.click('#tabbar button[data-view="prog"]'); pg.wait_for_timeout(80)
+    assert pg.evaluate("document.querySelector('.smooth-ind.ind-tab').getAnimations().some(a => a.effect && a.effect.getKeyframes && a.effect.getKeyframes().some(k => String(k.transform || '').includes('scaleX')))")
+    b.close()
+    b, pg = make(p, OK30, reduced=True, extra=GLASS_ON); card_text(pg)
+    pg.click('#tabbar button[data-view="prog"]'); pg.wait_for_timeout(80)
+    assert pg.evaluate("document.querySelector('.smooth-ind.ind-tab').getAnimations().length") == 0
+    b.close()
+
+def test_reflection_follows_pointer(p):
+    b, pg = make(p, OK30, extra=GLASS_ON); card_text(pg)
+    box = pg.locator('.health-card').bounding_box()
+    pg.mouse.move(box['x'] + box['width'] * 0.9, box['y'] + box['height'] * 0.5); pg.wait_for_timeout(150)
+    gx = pg.evaluate("document.querySelector('.health-card').style.getPropertyValue('--gx')")
+    assert gx not in ('', '0px') and float(gx.replace('px', '')) > 5, gx
+    pg.mouse.move(5, 5); pg.wait_for_timeout(150)
+    assert pg.evaluate("document.querySelector('.health-card').style.getPropertyValue('--gx')") == '0px'
+    b.close()
+
+TESTS += [test_glass_only_on_three_surfaces, test_glass_flat_when_reduced_motion, test_glass_flat_attribute, test_orb_breathes, test_tab_indicator_is_a_drop, test_reflection_follows_pointer]
 
 
 if __name__ == '__main__':

@@ -2,7 +2,7 @@
 
 import { h, openSheet, fmtNum, fmtDay } from './dom.js';
 import { lineChart } from './charts.js';
-import { countKpis } from './motion.js';
+import { countKpis, reduced } from './motion.js';
 import { getCached, refresh, localISO, isGarminConfigured } from './garmin.js';
 import { computeReadiness } from './readiness.js';
 
@@ -45,8 +45,18 @@ function buildCard(cache, error) {
   const foot = ['Indicazione orientativa, decidi tu.'];
   if (error && cache.updatedAt) foot.push(`Ultimo aggiornamento riuscito: aggiornato alle ${hhmm(cache.updatedAt)}.`);
   const open = () => openHealthSheet(cache.days);
+  // il riflesso di luce segue il dito (solo transform via variabili CSS); fermo con «riduci movimento»
+  let raf = 0;
+  const glint = (e) => {
+    if (reduced()) return;
+    const el = e.currentTarget, r = el.getBoundingClientRect(), cx = e.clientX, cy = e.clientY;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => { el.style.setProperty('--gx', `${((cx - r.left) / r.width - 0.5) * 80}px`); el.style.setProperty('--gy', `${((cy - r.top) / r.height - 0.5) * 80}px`); });
+  };
+  const rest = (e) => { cancelAnimationFrame(raf); e.currentTarget.style.setProperty('--gx', '0px'); e.currentTarget.style.setProperty('--gy', '0px'); };
   return h('section', {
     class: 'card health-card glass', role: 'button', tabindex: '0', 'aria-label': 'Stato di oggi: apri l\'andamento dei 28 giorni',
+    onpointermove: glint, onpointerleave: rest, onpointercancel: rest,
     onclick: open, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } },
   },
     h('div', { class: 'card-head hs-head' },

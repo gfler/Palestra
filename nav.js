@@ -11,6 +11,7 @@ import { loadDb } from './exdb.js';
 import { smoothTabs, autoSmooth } from './kokonut.js';
 import { saveTextFile, onBackButton, isNative } from './native.js';
 import { viewIn, splash } from './motion.js';
+import { glassGuard } from './glass.js';
 
 const VIEWS = {
   train: { label: 'Allenamento', icon: 'dumbbell', el: '#v-train', render: renderTrain },
@@ -103,6 +104,7 @@ function bindSettings() {
 
 function init() {
   splash();
+  glassGuard();
   buildTabbar();
   initTrain();
   initDiet();

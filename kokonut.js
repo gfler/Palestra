@@ -104,15 +104,28 @@ export function smoothTabs(host, itemSel, isActive, { cls = '' } = {}) {
   ind.className = `smooth-ind ${cls}`.trim(); ind.setAttribute('aria-hidden', 'true');
   host.prepend(ind);
   let first = true;
+  let lastX = null;
   const place = () => {
     const items = [...host.querySelectorAll(itemSel)];
     const on = items.find(isActive);
     if (!on || !on.offsetWidth) { ind.style.opacity = '0'; return; }
     const hr = host.getBoundingClientRect(), r = on.getBoundingClientRect();
-    ind.style.transition = first || reduced() ? 'none' : `transform 300ms ${EASE}, width 0ms, opacity 160ms ${EASE}`;
+    const x = r.left - hr.left - host.clientLeft, y = r.top - hr.top - host.clientTop;
+    // barra in basso: l'indicatore si allunga come una goccia verso la nuova voce e poi si ricompone (solo transform)
+    const drop = cls.includes('ind-tab') && !first && !reduced() && lastX !== null && Math.abs(x - lastX) > 1 && !!ind.animate;
+    ind.style.transition = first || reduced() || drop ? 'none' : `transform 300ms ${EASE}, width 0ms, opacity 160ms ${EASE}`;
     ind.style.width = `${r.width}px`; ind.style.height = `${r.height}px`;
-    ind.style.transform = `translate(${r.left - hr.left - host.clientLeft}px, ${r.top - hr.top - host.clientTop}px)`;
+    ind.style.transform = `translate(${x}px, ${y}px)`;
     ind.style.opacity = '1';
+    if (drop) {
+      const stretch = Math.min(1 + Math.abs(x - lastX) / 24, 6); // il filo ambra è largo 24 px: si allunga fino a coprire la distanza
+      ind.animate([
+        { transform: `translate(${lastX}px, ${y}px) scaleX(1)` },
+        { transform: `translate(${(lastX + x) / 2}px, ${y}px) scaleX(${stretch})`, offset: 0.45 },
+        { transform: `translate(${x}px, ${y}px) scaleX(1)` },
+      ], { duration: 420, easing: EASE });
+    }
+    lastX = x;
     first = false;
   };
   const schedule = () => requestAnimationFrame(place);
