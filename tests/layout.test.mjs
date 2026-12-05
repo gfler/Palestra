@@ -15,3 +15,7 @@ test('il report e il player hanno una colonna che non si allarga col contenuto (
     assert.match(rule + css.match(new RegExp(`\\${sel}\\s*\\{[^}]*\\}`, 'g'))?.join('\n'), /grid-template-columns:\s*minmax\(0,\s*1fr\)/, sel);
   }
 });
+test('il pannello Impostazioni ha una colonna fissa e i messaggi lunghi vanno a capo', () => {
+  assert.match(css, /dialog form\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(css, /\.hint\s*\{[^}]*overflow-wrap:\s*anywhere/);
+});

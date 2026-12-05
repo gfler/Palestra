@@ -3,8 +3,9 @@
 App 100% client-side: nessun server, nessun backend, nessun build. HTML + CSS + JavaScript (ES Modules).
 Il video resta sul telefono: viene analizzato in locale con MediaPipe. A Google Sheets va solo una riga di numeri per serie.
 
-## 4.1.1 — Correzioni grafiche
+## 4.1.1 / 4.1.2 — Correzioni grafiche
 
+- **Impostazioni**: un messaggio d'errore con un indirizzo lungo (per esempio l'autorizzazione di Google) allargava il pannello e tagliava i testi a destra. Ora va a capo.
 - Scheda **Tecnica**: con molte ripetizioni (10 e oltre) il grafico della velocità allargava l'intera pagina oltre lo schermo (testi tagliati a destra, barra in basso spostata). Ora la pagina resta larga quanto lo schermo e il grafico scorre da solo.
 - **Timer di recupero**, avvisi e tasto «Salva serie» ora stanno sopra la barra in basso anche sui telefoni con la barra di navigazione di Android (prima ne finivano in parte sotto).
 

@@ -43,6 +43,17 @@ def test_player_controls_fit(p):
 
 TESTS = [test_velocity_bars_do_not_widen_page, test_player_controls_fit]
 
+def test_settings_long_error_wraps(p):
+    b, pg = open_tech(p)
+    pg.click('#btnSettings'); pg.wait_for_timeout(300)
+    pg.evaluate("""() => { document.querySelector('#garminMsg').textContent = 'Non disponi dell\\'autorizzazione necessaria per chiamare UrlFetchApp.fetch. Autorizzazioni obbligatorie: https://www.googleapis.com/auth/script.external_request Per saperne di più https://developers.google.com/apps-script/guides/support/troubleshooting#authorization-issues'; }""")
+    pg.wait_for_timeout(200)
+    r = pg.evaluate("""() => { const f = document.querySelector('#settingsForm'); const m = document.querySelector('#garminMsg').getBoundingClientRect(); const d = document.querySelector('#settings').getBoundingClientRect(); return {fw: f.scrollWidth, fc: f.clientWidth, mr: Math.round(m.right), dr: Math.round(d.right)}; }""")
+    assert r['fw'] <= r['fc'] + 1 and r['mr'] <= r['dr'], r
+    b.close()
+
+TESTS.append(test_settings_long_error_wraps)
+
 if __name__ == '__main__':
     srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8125'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1)

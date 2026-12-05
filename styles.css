@@ -306,10 +306,10 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 44px; border-radius
 /* ---------- impostazioni ---------- */
 dialog { width: min(560px, calc(100vw - 20px)); max-height: 92svh; overflow-y: auto; overscroll-behavior: contain; padding: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-lg); }
 dialog::backdrop { background: rgba(5, 7, 10, 0.72); backdrop-filter: blur(4px); }
-dialog form { display: grid; gap: 12px; padding: 18px; }
+dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px; }
 .dlg-head { display: flex; justify-content: space-between; align-items: center; }
 dialog h3 { margin-top: 6px; font-size: 16px; color: var(--amber); }
-.hint { color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+.hint { color: var(--muted); font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .switch { display: flex; align-items: center; gap: 12px; min-height: var(--tap); cursor: pointer; font-size: 15px; }
 .switch input { appearance: none; -webkit-appearance: none; flex: none; width: 50px; height: 30px; border-radius: 999px; background: var(--ink); border: 1px solid var(--line); position: relative; cursor: pointer; transition: background .2s var(--ease); }
 .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--muted); transition: transform .2s var(--ease), background .2s var(--ease); }

@@ -61,7 +61,7 @@ function buildTabbar() {
   smoothTabs(bar, 'button', (b) => b.classList.contains('on'), { cls: 'ind-tab' });
 }
 
-const APP_VERSION = '4.1.1';
+const APP_VERSION = '4.1.2';
 
 function bindSettings() {
   const ver = $('#verLabel');
