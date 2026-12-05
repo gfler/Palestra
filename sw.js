@@ -1,5 +1,5 @@
 // sw.js — cache offline dell'app (shell) e dei file pesanti di MediaPipe (WASM + modello).
-const VERSION = 'v13';
+const VERSION = 'v14';
 const SHELL_CACHE = `fulcro-shell-${VERSION}`;
 const RUNTIME_CACHE = `fulcro-runtime-${VERSION}`;
 const SHELL = [

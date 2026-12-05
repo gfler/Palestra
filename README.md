@@ -3,6 +3,11 @@
 App 100% client-side: nessun server, nessun backend, nessun build. HTML + CSS + JavaScript (ES Modules).
 Il video resta sul telefono: viene analizzato in locale con MediaPipe. A Google Sheets va solo una riga di numeri per serie.
 
+## 4.1.1 — Correzioni grafiche
+
+- Scheda **Tecnica**: con molte ripetizioni (10 e oltre) il grafico della velocità allargava l'intera pagina oltre lo schermo (testi tagliati a destra, barra in basso spostata). Ora la pagina resta larga quanto lo schermo e il grafico scorre da solo.
+- **Timer di recupero**, avvisi e tasto «Salva serie» ora stanno sopra la barra in basso anche sui telefoni con la barra di navigazione di Android (prima ne finivano in parte sotto).
+
 ## Pubblicare su GitHub Pages
 1. Crea un repository e carica **il contenuto** di questa cartella nella radice (non la cartella stessa).
 2. Settings → Pages → Source: `Deploy from a branch` → `main` / `(root)`.

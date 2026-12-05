@@ -154,7 +154,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, i
 .progress-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 14px; }
 
 /* ---------- player ---------- */
-.player { display: grid; gap: 12px; }
+.player { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .stage {
   --ar: 0.5625;
   position: relative; margin: 0 auto;
@@ -221,7 +221,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 44px; border-radius
 .layers .chips input:checked + span { background: var(--panel-2); color: var(--text); border-color: var(--cyan); }
 
 /* ---------- report ---------- */
-.report { display: grid; gap: var(--gap); }
+.report { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 .quality { display: grid; gap: 8px; }
 .quality:empty { display: none; }
 .q-item { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid; font-size: 14.5px; }
@@ -337,10 +337,10 @@ dialog h3 { margin-top: 6px; font-size: 16px; color: var(--amber); }
 /* =====================================================================
    Fulcro v2 — Allenamento, Schede, Progressi
    ===================================================================== */
-:root { --tabh: calc(64px); }
+:root { --tabh: calc(64px + env(safe-area-inset-bottom)); }
 body { padding-bottom: calc(var(--tabh) + 110px); }
 body[data-view="tech"] { padding-bottom: calc(var(--tabh) + 96px); }
-.view { max-width: 640px; margin: 0 auto; padding: 18px 16px 0; display: grid; gap: var(--gap); align-content: start; }
+.view { max-width: 640px; margin: 0 auto; padding: 18px 16px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); align-content: start; }
 .hero { display: grid; gap: 8px; padding-top: 6px; }
 .danger { color: var(--bad) !important; }
 .danger[data-armed="1"] { background: rgba(255, 93, 108, 0.14); border-color: var(--bad); }
@@ -1395,3 +1395,8 @@ dialog.sheet.fx[open] { animation: none; }
 .ci-light { display: grid; gap: 8px; padding: 12px; border: 1px solid rgba(255, 93, 108, 0.45); border-radius: var(--r-md); background: rgba(255, 93, 108, 0.08); }
 .ci-light p { font-size: 14px; }
 .ci-light .btn.on { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
+
+/* ---------- 4.1.1: niente pagina più larga dello schermo ---------- */
+.card { grid-template-columns: minmax(0, 1fr); }
+.vbars { min-width: 0; max-width: 100%; }
+html, body { overflow-x: clip; }

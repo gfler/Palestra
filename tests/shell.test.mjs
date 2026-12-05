@@ -10,7 +10,7 @@ test('ogni file JS/CSS della radice è nella cache offline (SHELL di sw.js)', ()
   const missing = files.filter((f) => !sw.includes(`'${f}'`));
   assert.deepEqual(missing, []);
 });
-test('la versione della cache è v13 e l\'app è 4.1', () => {
-  assert.match(sw, /const VERSION = 'v13'/);
-  assert.match(readFileSync(new URL('nav.js', root), 'utf8'), /const APP_VERSION = '4\.1'/);
+test('la versione della cache è v14 e l\'app è 4.1.1', () => {
+  assert.match(sw, /const VERSION = 'v14'/);
+  assert.match(readFileSync(new URL('nav.js', root), 'utf8'), /const APP_VERSION = '4\.1\.1'/);
 });
