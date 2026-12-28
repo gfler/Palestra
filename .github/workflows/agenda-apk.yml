@@ -1,0 +1,46 @@
+# APK dell'Agenda 2027. Download: https://github.com/gfler/Palestra/releases/download/agenda-latest/Agenda2027.apk
+name: APK Agenda 2027
+on:
+  push:
+    branches: [main]
+    paths: ['agenda/**', '.github/workflows/agenda-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Progetto Android
+        working-directory: agenda/android
+        run: npm ci && BUILD=${{ github.run_number }} bash build.sh
+      - name: Compila
+        working-directory: agenda/android/android
+        run: ./gradlew --no-daemon assembleRelease
+      - name: Firma
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          KS=android-app/fulcro-release.jks; PASS=fulcro-apk
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then echo "$KEYSTORE_BASE64" | base64 -d > custom.jks; KS=custom.jks; PASS="$KEYSTORE_PASSWORD"; fi
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$BT/zipalign" -f -p 4 agenda/android/android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --ks-key-alias fulcro --out Agenda2027.apk aligned.apk
+          "$BT/apksigner" verify Agenda2027.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: agenda-latest
+          name: Agenda 2027 (Android)
+          body: Scarica Agenda2027.apk e aprilo dal telefono.
+          files: Agenda2027.apk
+          make_latest: false

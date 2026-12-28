@@ -79,6 +79,17 @@ function doPost(e) {
         out = { ok: true, days: JSON.parse(resp.getContentText()) };
         break;
       }
+      case 'calendar': {
+        // Usata dall'Agenda 2027: sola lettura degli eventi del calendario principale.
+        const from = new Date(req.from + 'T00:00:00'), to = new Date(req.to + 'T23:59:59');
+        const events = CalendarApp.getDefaultCalendar().getEvents(from, to).slice(0, 300).map((ev) => ({
+          title: ev.getTitle(),
+          date: Utilities.formatDate(ev.getStartTime(), tz, 'yyyy-MM-dd'),
+          time: ev.isAllDayEvent() ? '' : Utilities.formatDate(ev.getStartTime(), tz, 'HH:mm'),
+        }));
+        out = { ok: true, events };
+        break;
+      }
       default:
         throw new Error('Operazione sconosciuta: ' + req.op);
     }
