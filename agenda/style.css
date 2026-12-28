@@ -12,7 +12,7 @@ button:active{transform:scale(.95)}:focus-visible{outline:2px solid var(--gold);
 .primary{background:var(--coral);border-color:transparent;color:#27102a;font-weight:600}
 input,select{background:rgba(0,0,0,.25);border:1px solid var(--edge);border-radius:10px;padding:9px 10px;min-width:0;width:100%}
 input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--mint)}
-#hero{position:relative;height:270px;max-width:640px;margin:0 auto;overflow:hidden;border-radius:0 0 30px 30px}
+#hero{transition:height .35s cubic-bezier(.22,1,.36,1);position:relative;height:270px;max-width:640px;margin:0 auto;overflow:hidden;border-radius:0 0 30px 30px}
 #hero.small{height:150px}
 #scene{position:absolute;inset:0;width:100%;height:100%}
 .top{position:relative;display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top)) 16px 0}
@@ -32,7 +32,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--e)}
 .hab i{width:30px;height:30px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;font-style:normal;flex:none;color:transparent}
 .hab small{display:block;color:var(--mute)}
 .hab[aria-pressed=true]{border-color:var(--mint);background:rgba(99,230,180,.14)}
-.hab[aria-pressed=true] i{background:var(--mint);border-color:var(--mint);color:var(--night);animation:pop .4s}
+.hab[aria-pressed=true] i{background:var(--mint);border-color:var(--mint);color:var(--night)}.hab.just[aria-pressed=true] i{animation:pop .35s cubic-bezier(.34,1.56,.64,1)}
 @keyframes pop{50%{transform:scale(1.4) rotate(12deg)}}
 .bar{height:9px;border-radius:9px;background:#ffffff1c;overflow:hidden;margin:6px 0 14px}.bar b{display:block;height:100%;background:linear-gradient(90deg,var(--coral),var(--gold));border-radius:9px;transition:width .6s}
 .exam{display:grid;grid-template-columns:1fr 70px 70px;gap:6px;margin-bottom:6px}.exam .date{grid-column:1/-1}
@@ -53,7 +53,7 @@ nav button span.ico{display:grid;margin-bottom:2px}nav button{min-height:48px;bo
 nav button[aria-current=page] svg{animation:pop .35s}
 .icon{display:grid;place-items:center;width:44px;height:44px}
 button{min-height:44px}
-.month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px;text-align:center}
+.month{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:12px;text-align:center}
 .wd{color:var(--mute);font-size:.8rem}
 .cell{aspect-ratio:1/1.12;min-height:44px;padding:2px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-width:1.5px;border-color:transparent;background:#ffffff0d}
 .cell b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-variant-numeric:tabular-nums;background:radial-gradient(closest-side,var(--dusk) 76%,transparent 78%),conic-gradient(var(--mint) calc(var(--q)*1%),transparent 0)}
@@ -63,3 +63,8 @@ button{min-height:44px}
 .row input[type=time]{width:110px;flex:none}
 .plus{position:fixed;transform:translate(-50%,-50%);color:var(--gold);font:800 1.4rem Disp,sans-serif;pointer-events:none;z-index:9;text-shadow:0 2px 8px #000a;animation:rise 1s ease-out forwards}
 @keyframes rise{to{transform:translate(-50%,-190%) scale(1.15);opacity:0}}
+input[type=range]{height:44px}.card .row>button{min-width:44px}main a{display:inline-block;padding:12px 0}
+#toast{bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,8px);transition:opacity .18s,transform .18s}#toast.on{transform:translate(-50%,0)}
+.focus{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.focus b{color:var(--gold)}
+.study{width:100%;grid-column:1/-1}.study summary{padding:10px 0;color:var(--mute)}.study label{flex:1;min-width:0}.study input{width:100%}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

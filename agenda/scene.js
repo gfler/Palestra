@@ -1,10 +1,11 @@
 // Montagna viva: il cielo segue l'energia del giorno, lo scalatore segue l'anno.
 const cv = document.getElementById('scene'), g = cv.getContext('2d');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let energy = 80, target = 0, climb = 0, W = 0, H = 0, last = 0;
+const lit = {};
+let visible = true, energy = 80, target = 0, climb = 0, W = 0, H = 0, last = 0;
 const rnd = (i) => { const x = Math.sin(i * 91.7) * 43758.5; return x - Math.floor(x); };
 const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t))})`;
-const PATH = [[.5, .94], [.66, .9], [.58, .8], [.8, .74], [.66, .66], [.82, .57], [.7, .49], [.74, .34]];
+const PATH = [[.62, .94], [.72, .9], [.58, .8], [.8, .74], [.66, .66], [.82, .57], [.7, .49], [.74, .34]];
 
 function size() {
   const d = Math.min(devicePixelRatio || 1, 2);
@@ -37,7 +38,7 @@ function draw(now) {
   }
   g.globalAlpha = 1;
   // sole quando c'è energia, luna quando scende
-  const sx = W * .2, sy = H * (.62 - k * .3);
+  const sx = W * (H < 200 ? .5 : .2), sy = H * (.62 - k * .3);
   g.shadowBlur = 35; g.shadowColor = k > .34 ? '#ffd36e' : '#cfd6ff';
   g.fillStyle = k > .34 ? '#ffd36e' : '#e8ecff';
   g.beginPath(); g.arc(sx, sy, 20, 0, 7); g.fill(); g.shadowBlur = 0;
@@ -76,6 +77,10 @@ function draw(now) {
     const [x, y] = point(m / 12), on = climb >= m / 12;
     g.shadowBlur = on ? 14 : 0; g.shadowColor = '#ffd36e'; g.fillStyle = on ? '#ffd36e' : '#ffffff55';
     g.beginPath(); g.arc(x, y, on ? 3.5 + Math.sin(t * 3 + m) * .6 : 2.2, 0, 7); g.fill();
+    // l'anello si allarga nel momento in cui la lanterna si accende
+    if (on && !lit[m]) lit[m] = now > 4000 ? now : -1;
+    const p = (now - lit[m]) / 700;
+    if (on && !still && lit[m] > 0 && p < 1) { g.strokeStyle = `rgba(255,211,110,${1 - p})`; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 4 + 18 * p, 0, 7); g.stroke(); }
   }
   g.shadowBlur = 0;
   // bandiera
@@ -96,11 +101,12 @@ function draw(now) {
   g.globalAlpha = 1;
 }
 function loop(now) {
-  if (!document.hidden && now - last > 33) { last = now; climb += (target - climb) * .05; draw(now); }
+  if (!document.hidden && visible && now - last > 33) { last = now; climb += (target - climb) * .05; draw(now); }
   requestAnimationFrame(loop);
 }
 export function setScene(e, progress) {
   energy = e; target = progress;
   if (still) { climb = progress; draw(0); }
 }
+new IntersectionObserver(([x]) => { visible = x.isIntersecting; }).observe(cv);
 if (!still) requestAnimationFrame(loop);

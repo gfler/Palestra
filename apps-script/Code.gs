@@ -82,11 +82,19 @@ function doPost(e) {
       case 'calendar': {
         // Usata dall'Agenda 2027: sola lettura degli eventi del calendario principale.
         const from = new Date(req.from + 'T00:00:00'), to = new Date(req.to + 'T23:59:59');
-        const events = CalendarApp.getDefaultCalendar().getEvents(from, to).slice(0, 300).map((ev) => ({
-          title: ev.getTitle(),
-          date: Utilities.formatDate(ev.getStartTime(), tz, 'yyyy-MM-dd'),
-          time: ev.isAllDayEvent() ? '' : Utilities.formatDate(ev.getStartTime(), tz, 'HH:mm'),
-        }));
+        const zone = Session.getScriptTimeZone(), events = [];
+        CalendarApp.getDefaultCalendar().getEvents(from, to).slice(0, 300).forEach((ev) => {
+          const all = ev.isAllDayEvent();
+          const d = new Date((all ? ev.getAllDayStartDate() : ev.getStartTime()).getTime());
+          const end = all ? ev.getAllDayEndDate() : new Date(ev.getEndTime().getTime() - 1);
+          // un evento di più giorni compare in ognuno (massimo 60)
+          for (let n = 0; n < 60; n++, d.setDate(d.getDate() + 1)) {
+            const date = Utilities.formatDate(d, zone, 'yyyy-MM-dd');
+            if (n && date > Utilities.formatDate(end, zone, 'yyyy-MM-dd')) break;
+            if (all && n && d >= end) break;
+            events.push({ title: ev.getTitle(), date, time: all || n ? '' : Utilities.formatDate(d, zone, 'HH:mm') });
+          }
+        });
         out = { ok: true, events };
         break;
       }
