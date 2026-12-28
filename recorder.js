@@ -43,6 +43,7 @@ export function openRecorder({ title = '' } = {}) {
       return;
     }
     let stream = null, rec = null, chunks = [], timer = null, startedAt = 0, finished = false;
+    let counting = false, countTimer = null;
     let delay = Number(localStorage.getItem(PREF_KEY)) || 5;
     let facing = 'environment';
 
@@ -80,10 +81,13 @@ export function openRecorder({ title = '' } = {}) {
     async function startCam() {
       if (stream) stream.getTracks().forEach((t) => t.stop());
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
+        const s = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
         });
+        // chiuso mentre la fotocamera si apriva: va spenta subito
+        if (finished) { s.getTracks().forEach((t) => t.stop()); return; }
+        stream = s;
         video.srcObject = stream;
         dlg.classList.toggle('mirror', facing === 'user');
       } catch (e) {
@@ -94,6 +98,8 @@ export function openRecorder({ title = '' } = {}) {
     function close(result) {
       if (finished) return;
       finished = true;
+      counting = false;
+      clearTimeout(countTimer);
       clearInterval(timer);
       try { if (rec && rec.state !== 'inactive') rec.stop(); } catch { /* già fermo */ }
       if (stream) stream.getTracks().forEach((t) => t.stop());
@@ -102,6 +108,7 @@ export function openRecorder({ title = '' } = {}) {
     }
 
     function startRecording() {
+      if (finished || !stream) return;
       const mime = pickMime();
       chunks = [];
       try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6_000_000 } : undefined); } catch { rec = new MediaRecorder(stream); }
@@ -126,10 +133,9 @@ export function openRecorder({ title = '' } = {}) {
       }, 250);
     }
 
-    let counting = false;
     go.addEventListener('click', () => {
       if (rec && rec.state === 'recording') { rec.stop(); return; }
-      if (counting) { counting = false; count.hidden = true; hint.textContent = 'Tocca per iniziare'; return; }
+      if (counting) { counting = false; clearTimeout(countTimer); count.hidden = true; hint.textContent = 'Tocca per iniziare'; return; }
       counting = true;
       let n = delay;
       count.hidden = false; count.textContent = String(n); hint.textContent = 'Tocca per annullare';
@@ -139,9 +145,9 @@ export function openRecorder({ title = '' } = {}) {
         n -= 1;
         if (n <= 0) { counting = false; count.hidden = true; startRecording(); return; }
         count.textContent = String(n); beep(n <= 3 ? 990 : 880);
-        setTimeout(step, 1000);
+        countTimer = setTimeout(step, 1000);
       };
-      setTimeout(step, 1000);
+      countTimer = setTimeout(step, 1000);
     });
     $('.rec-x').addEventListener('click', () => close(null));
     $('.rec-flip').addEventListener('click', () => { if (rec && rec.state === 'recording') return; facing = facing === 'environment' ? 'user' : 'environment'; startCam(); });

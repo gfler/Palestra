@@ -1,0 +1,35 @@
+{
+  "rules": [
+    ["leg curl|curl femorale|femoral", ["hamstrings"], ["calves"]],
+    ["leg extension|estensioni gambe", ["quadriceps"], []],
+    ["calf|polpacc", ["calves"], []],
+    ["hip thrust|glute bridge|ponte glutei|kickback glutei|glutei al cavo", ["glutes"], ["hamstrings"]],
+    ["abductor|abduttor|abduzion", ["abductors"], ["glutes"]],
+    ["adductor|adduttor|adduzion", ["adductors"], []],
+    ["rdl|romanian|rumeno|good morning|gambe tese", ["hamstrings"], ["glutes", "lower back"]],
+    ["iperestension|hyperextension|back extension", ["lower back"], ["glutes", "hamstrings"]],
+    ["stacco|deadlift", ["hamstrings", "glutes"], ["lower back", "quadriceps", "traps", "forearms"]],
+    ["affond|lunge|bulgar|split squat|step up", ["quadriceps", "glutes"], ["hamstrings"]],
+    ["squat|pressa|leg press|hack", ["quadriceps"], ["glutes", "hamstrings"]],
+    ["face pull|alzate posteriori|alzate a 90|reverse fly|rear delt|deltoide posteriore|reverse pec", ["shoulders"], ["middle back", "traps"]],
+    ["alzate|lateral raise|front raise", ["shoulders"], ["traps"]],
+    ["shrug|scrollate", ["traps"], ["forearms"]],
+    ["military|\\blento\\b|shoulder press|overhead press|arnold|spalle", ["shoulders"], ["triceps"]],
+    ["lat machine|lat pull|pulldown|trazion|pull up|pullup|chin up", ["lats"], ["biceps", "middle back"]],
+    ["rematore|\\brow\\b|pulley|t bar", ["middle back", "lats"], ["biceps", "shoulders"]],
+    ["pullover", ["lats"], ["chest"]],
+    ["french|pushdown|push down|skull|tricip|tricep|estensioni.*cavo", ["triceps"], []],
+    ["dip", ["triceps", "chest"], ["shoulders"]],
+    ["croci|fly|pec deck|peck|crossover", ["chest"], ["shoulders"]],
+    ["panca|bench|chest press|distensioni|push up|piegamenti|flession", ["chest"], ["triceps", "shoulders"]],
+    ["avambracc|wrist|polsi", ["forearms"], []],
+    ["curl|bicip|bicep", ["biceps"], ["forearms"]],
+    ["crunch|plank|addom|sit up|leg raise|russian|ab wheel|pallof", ["abdominals"], []]
+  ],
+  "body": {
+    "chest": ["chest"], "lats": ["upper-back"], "middle back": ["upper-back"], "lower back": ["lower-back"],
+    "shoulders": ["front-deltoids", "back-deltoids"], "biceps": ["biceps"], "triceps": ["triceps"], "forearms": ["forearm"],
+    "quadriceps": ["quadriceps"], "hamstrings": ["hamstring"], "glutes": ["gluteal"], "calves": ["calves", "left-soleus", "right-soleus"],
+    "abdominals": ["abs", "obliques"], "traps": ["trapezius"], "adductors": ["adductor"], "abductors": ["abductors"], "neck": ["neck"]
+  }
+}

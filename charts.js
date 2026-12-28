@@ -92,7 +92,8 @@ export function barChart(items, { height = 150, unit = '' } = {}) {
     const x = 8 + i * bw + bw * 0.14;
     const bar = svg('rect', { x, y: H - padB - bh, width: bw * 0.72, height: Math.max(it.v ? 2 : 0, bh), rx: 4, class: it.hot ? 'g-bar g-bar-hot' : 'g-bar' });
     s.append(bar);
-    if (i % Math.ceil(items.length / 6) === 0 || i === items.length - 1) s.append(svg('text', { x: x + bw * 0.36, y: H - 6, class: 'g-axis', 'text-anchor': 'middle' }, it.label));
+    // al massimo 4 date, contate dall'ultima: così non si sovrappongono
+    if ((items.length - 1 - i) % Math.ceil(items.length / 4) === 0) s.append(svg('text', { x: x + bw * 0.36, y: H - 6, class: 'g-axis', 'text-anchor': 'middle' }, it.label));
     const hit = svg('rect', { x: 8 + i * bw, y: 0, width: bw, height: H, fill: 'transparent' });
     hit.addEventListener('pointerdown', () => { caption.textContent = `${it.label}: ${fmtNum(it.v)} ${unit}`.trim(); });
     s.append(hit);
@@ -116,5 +117,5 @@ export function hBars(items, { unit = '' } = {}) {
     h('div', { class: 'hbar' },
       h('span', { class: 'hbar-l' }, it.label),
       h('span', { class: 'hbar-t' }, h('i', { style: `width:${Math.max(3, (it.v / max) * 100)}%` })),
-      h('b', { class: 'hbar-v' }, `${fmtNum(it.v)}${unit ? ` ${unit}` : ''}`))));
+      h('b', { class: 'hbar-v' }, `${fmtNum(it.v, 1)}${unit ? ` ${unit}` : ''}`))));
 }

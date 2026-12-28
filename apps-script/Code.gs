@@ -16,15 +16,20 @@
 // L'URL resta lo stesso.
 const CHIAVE = 'cambiami';
 
+// Gli unici fogli che lo script può leggere o scrivere.
+const TABS = ['Log_Allenamenti', 'Riepilogo_Settimanale', 'Serie_Dettaglio', 'Schede', 'Dieta_Log', 'Dieta_Piano'];
+
 function doPost(e) {
   let out;
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
     const req = JSON.parse(e.postData.contents);
+    if (CHIAVE === 'cambiami' || !CHIAVE) throw new Error('La chiave nello script è ancora quella predefinita: cambia CHIAVE e ripubblica');
     if (String(req.key || '') !== CHIAVE) throw new Error('Chiave segreta errata: deve essere uguale a quella nello script');
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const tz = ss.getSpreadsheetTimeZone();
+    if (['ensure', 'append', 'read', 'overwrite'].indexOf(req.op) >= 0 && TABS.indexOf(req.tab) < 0) throw new Error('Foglio non consentito: ' + req.tab);
     const tab = (name) => ss.getSheetByName(name) || ss.insertSheet(name);
 
     switch (req.op) {
@@ -36,14 +41,20 @@ function doPost(e) {
         out = { ok: true };
         break;
       case 'append': {
+        // un invio ripetuto (risposta persa per strada) non va scritto due volte
+        const props = PropertiesService.getScriptProperties();
+        const seen = JSON.parse(props.getProperty('BATCHES') || '[]');
+        if (req.batch && seen.indexOf(req.batch) >= 0) { out = { ok: true, n: 0, duplicate: true }; break; }
         const sh = tab(req.tab);
         if (req.header) ensureHeader_(sh, req.header);
         const rows = req.rows || [];
         if (rows.length) {
           const w = Math.max.apply(null, rows.map((r) => r.length));
           const padded = rows.map((r) => r.concat(new Array(w - r.length).fill('')));
-          sh.getRange(sh.getLastRow() + 1, 1, padded.length, w).setValues(padded);
+          sh.getRange(sh.getLastRow() + 1, 1, padded.length, w).setValues(safeRows_(padded));
+          SpreadsheetApp.flush();
         }
+        if (req.batch) props.setProperty('BATCHES', JSON.stringify(seen.concat([String(req.batch).slice(0, 40)]).slice(-150)));
         out = { ok: true, n: rows.length };
         break;
       }
@@ -64,7 +75,7 @@ function doPost(e) {
         const rows = req.rows || [];
         if (rows.length) {
           const w = Math.max.apply(null, rows.map((r) => r.length));
-          sh.getRange(1, 1, rows.length, w).setValues(rows.map((r) => r.concat(new Array(w - r.length).fill(''))));
+          sh.getRange(1, 1, rows.length, w).setValues(safeRows_(rows.map((r) => r.concat(new Array(w - r.length).fill('')))));
         }
         out = { ok: true };
         break;
@@ -113,11 +124,16 @@ function doGet() {
   return ContentService.createTextOutput(JSON.stringify({ ok: true, app: 'fulcro' })).setMimeType(ContentService.MimeType.JSON);
 }
 
+// Un testo che inizia con = + - @ diventerebbe una formula: l'apostrofo lo tiene testo (e non si vede).
+function safeRows_(rows) {
+  return rows.map((r) => r.map((c) => (typeof c === 'string' && /^[=+\-@\t\r]/.test(c) ? "'" + c : c)));
+}
+
 function ensureHeader_(sh, header) {
   if (!header || !header.length) return;
   const first = sh.getRange(1, 1, 1, header.length).getValues()[0];
   if (!first.some((c) => String(c).trim() !== '')) {
-    sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold');
+    sh.getRange(1, 1, 1, header.length).setValues(safeRows_([header])).setFontWeight('bold');
     sh.setFrozenRows(1);
   }
 }

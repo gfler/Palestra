@@ -154,7 +154,7 @@ function percentile(a, p) {
   return s[lo] + (s[hi] - s[lo]) * (idx - lo);
 }
 const round = (v, d = 1) => (Number.isFinite(v) ? Math.round(v * 10 ** d) / 10 ** d : null);
-const fmt = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d) : '–');
+const fmt = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d).replace('.', ',') : '–');
 
 /* ------------------------------------------------------------------ */
 /* Lato più visibile                                                    */

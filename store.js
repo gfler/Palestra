@@ -3,6 +3,8 @@
 // così cambiare scheda dopo 8 settimane non interrompe i grafici.
 
 import { uid } from './dom.js';
+import { load, save, unblock, isObj } from './safeStore.js';
+import { cleanPlan, cleanMeso, cleanMaxes, mergeMaxes } from './meso.js';
 
 const KEY = 'fulcro.data';
 const ACTIVE_KEY = 'fulcro.active';
@@ -10,9 +12,12 @@ const VERSION = 1;
 
 const blank = () => ({ v: VERSION, programs: [], workouts: [], links: {}, prefs: { inc: 2.5 } });
 
-const read = (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
+const shapeData = (v) => isObj(v) && Array.isArray(v.workouts) && Array.isArray(v.programs);
+const shapeActive = (v) => isObj(v) && Array.isArray(v.exercises);
 const write = (k, v) => {
-  try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; }
+  const ok = save(k, v);
+  if (!ok && typeof window !== 'undefined' && window.dispatchEvent) window.dispatchEvent(new CustomEvent('fulcro:savefail', { detail: { key: k } }));
+  return ok;
 };
 
 /* ---------------------------- sanitizzazione ---------------------------- */
@@ -27,7 +32,9 @@ function cleanProgEx(e) {
   if (!name) return null;
   const repMin = nnum(e.repMin, 1, 200, 8);
   const repMax = nnum(e.repMax, 1, 200, repMin);
+  const plan = cleanPlan(e.plan);
   return {
+    ...(plan ? { plan } : {}),
     id: str(e.id, 60) || uid(), name,
     sets: Math.round(nnum(e.sets, 1, 20, 3)), repMin: Math.min(repMin, repMax), repMax: Math.max(repMin, repMax),
     rir: str(e.rir, 6), restSec: Math.round(nnum(e.restSec, 0, 1800, 120)), note: str(e.note, 300), ref: str(e.ref, 300),
@@ -42,7 +49,8 @@ function cleanProgram(p) {
     id: str(d && d.id, 60) || uid(), name: str(d && d.name, 60) || 'Giorno',
     exercises: (Array.isArray(d && d.exercises) ? d.exercises : []).slice(0, 40).map(cleanProgEx).filter(Boolean),
   }));
-  return { id: str(p.id, 60) || uid(), name: str(p.name, 80) || 'Scheda', createdAt: str(p.createdAt, 40) || new Date().toISOString(), archivedAt: str(p.archivedAt, 40) || null, days };
+  const meso = cleanMeso(p.meso);
+  return { id: str(p.id, 60) || uid(), name: str(p.name, 80) || 'Scheda', createdAt: str(p.createdAt, 40) || new Date().toISOString(), archivedAt: str(p.archivedAt, 40) || null, days, ...(meso ? { meso } : {}) };
 }
 function cleanSet(s) {
   if (!s || typeof s !== 'object') return null;
@@ -52,6 +60,9 @@ function cleanSet(s) {
     done: !!s.done, ts: str(s.ts, 40) || null,
     tech: s.tech && typeof s.tech === 'object' ? { total: nnum(s.tech.total, 0, 500, 0), valid: nnum(s.tech.valid, 0, 500, 0), vel: nnum(s.tech.vel, 0, 5, null), loss: nnum(s.tech.loss, 0, 100, null), profile: str(s.tech.profile, 20) } : null,
     hl: !!s.hl,
+    ...(s.amrap ? { amrap: true } : {}),
+    ...(nnum(s.pct, 0, 150) ? { pct: nnum(s.pct, 0, 150) } : {}),
+    ...(nnum(s.rest, 0, 1800) !== null ? { rest: nnum(s.rest, 0, 1800) } : {}),
   };
 }
 export function cleanWorkout(w) {
@@ -65,6 +76,7 @@ export function cleanWorkout(w) {
       hint: str(e.hint, 400), refText: str(e.refText, 300), link: !!e.link, progress: str(e.progress, 10) || null,
       target: { sets: Math.round(nnum(t.sets, 1, 20, 3)), repMin: nnum(t.repMin, 1, 200, 8), repMax: nnum(t.repMax, 1, 200, 12), rir: str(t.rir, 6) },
       sets: (Array.isArray(e.sets) ? e.sets : []).slice(0, 40).map(cleanSet).filter(Boolean),
+      ...(str(e.scheme, 400) ? { scheme: str(e.scheme, 400) } : {}),
     };
   }).filter(Boolean);
   const out = {
@@ -72,6 +84,9 @@ export function cleanWorkout(w) {
     dayId: str(w.dayId, 60) || null, dayName: str(w.dayName, 60) || 'Allenamento',
     startedAt: str(w.startedAt, 40) || new Date().toISOString(), endedAt: str(w.endedAt, 40) || null, note: str(w.note, 500), exercises,
   };
+  const m = w.meso;
+  if (m && typeof m === 'object' && +m.week >= 1) out.meso = { id: str(m.id, 60), week: Math.round(nnum(m.week, 1, 16, 1)), weeks: Math.round(nnum(m.weeks, 1, 16, 1)), deload: !!m.deload };
+  if (w.test) out.test = true;
   const pr = w.prep && typeof w.prep === 'object' ? w.prep : {};
   const idx = (a) => (Array.isArray(a) ? a.slice(0, 30).map((x) => Math.round(Number(x))).filter((x) => Number.isInteger(x) && x >= 0 && x < 30) : []);
   out.prep = { warm: idx(pr.warm), cool: idx(pr.cool) };
@@ -94,13 +109,15 @@ export function sanitize(raw) {
     }
   }
   if (raw.prefs && typeof raw.prefs === 'object') d.prefs.inc = nnum(raw.prefs.inc, 0.25, 20, 2.5);
+  const maxes = cleanMaxes(raw.maxes);
+  if (Object.keys(maxes).length) d.maxes = maxes;
   return d;
 }
 
 /* ------------------------------ stato ------------------------------ */
 
-let data = sanitize(read(KEY));
-let active = (() => { const a = read(ACTIVE_KEY); return a ? cleanWorkout(a) : null; })();
+let data = sanitize(load(KEY, null, shapeData));
+let active = (() => { const a = load(ACTIVE_KEY, null, shapeActive); return a ? cleanWorkout(a) : null; })();
 const subs = new Set();
 const emit = () => subs.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
 
@@ -123,7 +140,9 @@ export function update(fn) {
 export const getActive = () => active;
 export function setActive(w) {
   active = w || null;
-  if (active) write(ACTIVE_KEY, active); else { try { localStorage.removeItem(ACTIVE_KEY); } catch { /* ignora */ } }
+  if (active) return write(ACTIVE_KEY, active);
+  try { localStorage.removeItem(ACTIVE_KEY); } catch { /* ignora */ }
+  return true;
 }
 export const saveActive = () => { if (active) write(ACTIVE_KEY, active); };
 
@@ -158,15 +177,82 @@ export const archiveProgram = (id) => update((d) => { const p = d.programs.find(
 
 /* ------------------------------ allenamenti ------------------------------ */
 
+const byStart = (a, b) => a.startedAt.localeCompare(b.startedAt);
+
+/** Aggiunge un allenamento. null se non si riesce a salvarlo (e allora non resta nemmeno in memoria). */
 export function addWorkout(w) {
   const clean = cleanWorkout(w);
-  update((d) => { d.workouts.push(clean); d.workouts.sort((a, b) => a.startedAt.localeCompare(b.startedAt)); });
+  const next = [...data.workouts, clean].sort(byStart);
+  if (!write(KEY, { ...data, workouts: next })) return null;
+  data.workouts = next;
+  emit();
   return clean;
+}
+/** Sostituisce un allenamento già salvato (stesso id). null se non si riesce a salvare. */
+export function replaceWorkout(id, w) {
+  if (!data.workouts.some((x) => x.id === id)) return null;
+  const clean = cleanWorkout({ ...w, id });
+  const next = data.workouts.map((x) => (x.id === id ? clean : x)).sort(byStart);
+  if (!write(KEY, { ...data, workouts: next })) return null;
+  data.workouts = next;
+  emit();
+  return clean;
+}
+
+/**
+ * Rinomina un esercizio ovunque (schede, storico, allenamento in corso). Se il nuovo nome esiste già,
+ * i due storici si uniscono. `keyOf` è la chiave per nome (exKey).
+ */
+export function renameExercise(from, to, keyOf) {
+  const name = str(to, 80).trim();
+  const a = keyOf(from), b = keyOf(name);
+  if (!name || !a || !b) return false;
+  const fix = (w) => {
+    if (!w.exercises.some((e) => keyOf(e.name) === a)) return;
+    const out = [];
+    let first = null;
+    for (const e of w.exercises) {
+      if (keyOf(e.name) === a) e.name = name;
+      if (keyOf(e.name) !== b) { out.push(e); continue; }
+      if (!first) { first = e; e.name = name; out.push(e); } else first.sets.push(...e.sets);
+    }
+    w.exercises = out;
+  };
+  const next = JSON.parse(JSON.stringify(data));
+  next.workouts.forEach(fix);
+  for (const p of next.programs) for (const d of p.days) for (const e of d.exercises) if (keyOf(e.name) === a) e.name = name;
+  if (a !== b && next.maxes && next.maxes[a]) {
+    next.maxes = mergeMaxes({ ...next.maxes, [a]: undefined }, { [b]: next.maxes[a] });
+    if (next.maxes[b]) next.maxes[b].name = name;
+  }
+  if (a !== b && next.links[a]) { if (!next.links[b]) next.links[b] = next.links[a]; delete next.links[a]; }
+  if (!write(KEY, next)) return false;
+  data = next;
+  if (active) { fix(active); saveActive(); }
+  emit();
+  return true;
 }
 export const deleteWorkout = (id) => update((d) => { d.workouts = d.workouts.filter((w) => w.id !== id); });
 
 export const setLink = (key, dbId) => update((d) => { if (dbId) d.links[key] = dbId; else delete d.links[key]; });
 export const getLink = (key) => data.links[key] || null;
+export const getMaxes = () => data.maxes || {};
+/** Aggiunge un massimale (mai in automatico: lo chiama solo un tocco dell'utente). */
+export function addMax(key, name, kg, date, src = 'manual') {
+  return update((d) => {
+    d.maxes = d.maxes || {};
+    const e = d.maxes[key] || (d.maxes[key] = { name, trainPct: null, list: [] });
+    e.name = name;
+    e.list.push({ id: uid(), kg: Math.round(nnum(kg, 0, 2000, 0) * 100) / 100, date, src });
+  });
+}
+export const removeMax = (key, id) => update((d) => { const e = d.maxes && d.maxes[key]; if (e) e.list = e.list.filter((x) => x.id !== id); });
+export const setTrainPct = (key, name, pct) => update((d) => {
+  d.maxes = d.maxes || {};
+  const e = d.maxes[key] || (d.maxes[key] = { name, trainPct: null, list: [] });
+  e.trainPct = nnum(pct, 50, 110, null);
+});
+
 export const setInc = (v) => update((d) => { d.prefs.inc = nnum(v, 0.25, 20, 2.5); });
 
 /* ------------------------------ backup ------------------------------ */
@@ -180,15 +266,20 @@ export function importBackup(text) {
   let raw;
   try { raw = JSON.parse(text); } catch { throw new Error('File non valido: non è un JSON.'); }
   if (!raw || raw.app !== 'fulcro-allenamento' || !raw.data) throw new Error('Questo non sembra un backup di allenamenti Fulcro.');
+  if (!shapeData(raw.data)) throw new Error('Il backup è incompleto: non ho modificato niente.');
   const inc = sanitize(raw.data);
   let np = 0, nw = 0;
-  update((d) => {
+  unblock(KEY);
+  const ok = update((d) => {
+    if (!d.workouts.length && !d.programs.length) d.prefs.inc = inc.prefs.inc;
     const pIds = new Set(d.programs.map((p) => p.id));
     for (const p of inc.programs) if (!pIds.has(p.id)) { d.programs.push(p); np++; }
     const wIds = new Set(d.workouts.map((w) => w.id));
     for (const w of inc.workouts) if (!wIds.has(w.id)) { d.workouts.push(w); nw++; }
     d.workouts.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
     for (const [k, v] of Object.entries(inc.links)) if (!(k in d.links)) d.links[k] = v;
+    if (inc.maxes) d.maxes = mergeMaxes(d.maxes, inc.maxes);
   });
+  if (!ok) throw new Error('Spazio insufficiente: il ripristino non è stato salvato.');
   return { programs: np, workouts: nw };
 }

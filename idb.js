@@ -24,6 +24,7 @@ async function tx(store, mode, fn) {
     const out = fn(s);
     t.oncomplete = () => res(out && 'result' in out ? out.result : out);
     t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error || new Error('Salvataggio interrotto (memoria piena?)')); // es. quota superata
   });
 }
 export const put = (store, v) => tx(store, 'readwrite', (s) => s.put(v));

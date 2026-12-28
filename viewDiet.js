@@ -7,6 +7,17 @@ import { openPhotoCheck } from './photoCheck.js';
 
 const root = () => $('#v-diet');
 let cur = diet.isoDate();
+let lastToday = cur;
+/** Dopo mezzanotte «Oggi» deve essere il giorno nuovo, anche se l'app è rimasta aperta. */
+function rollDay() {
+  const today = diet.isoDate();
+  if (today === lastToday) return false;
+  if (cur === lastToday) cur = today;
+  lastToday = today;
+  return true;
+}
+const rollAndPaint = () => { if (rollDay() && root() && !root().hidden) renderDiet(); };
+setInterval(rollAndPaint, 30000);
 
 const WIN = { riposo: 'Riposo', sera: 'Palestra sera', weekend: 'Palestra mattina/pomeriggio' };
 const CARB = /pane|pasta|riso|patate|gallette|crackers|farro|orzo|quinoa|bulgur|cereali|granola|fette|pancarr|gnocchi|avena/i;
@@ -14,25 +25,25 @@ const fmtQ = (a) => `${fmtNum(a.qta, 1)} ${a.unita || 'g'}`.trim();
 
 /* ------------------------------ sincronizzazione ------------------------------ */
 
-const syncSoon = debounce(async () => {
-  if (!sheets.isConfigured()) return;
-  try {
-    await sheets.writeTab('Dieta_Log', diet.logRows());
-    localStorage.removeItem('fulcro.dietDirty');
-  } catch { localStorage.setItem('fulcro.dietDirty', '1'); }
-}, 4000);
 export async function syncDietNow() {
   if (!sheets.isConfigured()) return;
-  try { await sheets.writeTab('Dieta_Log', diet.logRows()); localStorage.removeItem('fulcro.dietDirty'); } catch { /* riprova dopo */ }
+  try {
+    await sheets.writeDietLog(diet.logRows()); // unisce: le date che stanno solo nel foglio restano
+    localStorage.removeItem('fulcro.dietDirty');
+  } catch { localStorage.setItem('fulcro.dietDirty', '1'); }
 }
+const syncDebounced = debounce(syncDietNow, 4000);
+// segnato subito «da inviare»: se l'app si chiude prima dei 4 secondi, parte al prossimo avvio
+const syncSoon = () => { try { localStorage.setItem('fulcro.dietDirty', '1'); } catch { /* ignora */ } syncDebounced(); };
 const dietFlush = () => { if (navigator.onLine && localStorage.getItem('fulcro.dietDirty')) syncDietNow(); };
 window.addEventListener('online', dietFlush);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') dietFlush(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { rollAndPaint(); dietFlush(); } });
 setTimeout(dietFlush, 3000);
 
 /* ------------------------------ vista ------------------------------ */
 
 export function renderDiet() {
+  rollDay();
   const r = root();
   const P = diet.plan();
   if (!P) { r.replaceChildren(emptyState()); return; }
@@ -105,8 +116,13 @@ function importButton(text, primary = false) {
 /* ------------------------------ mattina: peso, vita, passi ------------------------------ */
 
 function numInput(val, attrs, onSave) {
-  const el = h('input', { type: 'number', inputmode: 'decimal', value: Number.isFinite(val) ? String(val) : '', ...attrs });
-  el.addEventListener('change', () => { const v = el.value === '' ? null : Number(String(el.value).replace(',', '.')); onSave(Number.isFinite(v) ? v : null); });
+  const el = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: Number.isFinite(val) ? String(val).replace('.', ',') : '', ...attrs });
+  el.addEventListener('change', () => {
+    const raw = el.value.trim();
+    const v = raw === '' ? null : Number(raw.replace(',', '.'));
+    if (v !== null && (!Number.isFinite(v) || v < Number(attrs.min) || v > Number(attrs.max))) { toast('Valore non valido', 'error'); el.value = Number.isFinite(val) ? String(val).replace('.', ',') : ''; return; }
+    onSave(v);
+  });
   return el;
 }
 

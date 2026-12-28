@@ -22,11 +22,12 @@ const photo = (ex, i = 0) => {
 
 /** Miniatura per elenchi (può essere null finché la libreria non è caricata). */
 export function thumb(name, dbId) {
-  const slot = h('span', { class: 'thumb' });
+  const slot = h('span', { class: 'thumb' }, icon('dumbbell', 20));
   const fill = () => {
     const { ex } = resolve(name, dbId);
     const img = ex && photo(ex, 0);
-    if (img) { img.className = 'thumb-img'; slot.replaceChildren(img); }
+    // l'icona resta sotto: si vede finché la foto non c'è (o se non arriva)
+    if (img) { img.className = 'thumb-img'; slot.replaceChildren(icon('dumbbell', 20), img); }
   };
   if (getDb()) fill(); else loadDb().then(fill).catch(() => {});
   return slot;
@@ -52,7 +53,7 @@ export function pickExercise({ query = '', onPick }) {
 
   const row = (ex) => h('button', {
     type: 'button', class: 'pick-row', onclick: () => { sheet.close(); onPick(ex); },
-  }, h('span', { class: 'thumb' }, photo(ex, 0)), h('span', { class: 'pick-t' }, h('b', {}, ex.n), h('small', {}, [ex.m.map(muscleIt).join(', '), EQUIPMENT_IT[ex.e] || ex.e].filter(Boolean).join(' · '))));
+  }, h('span', { class: 'thumb' }, icon('dumbbell', 20), photo(ex, 0)), h('span', { class: 'pick-t' }, h('b', {}, ex.n), h('small', {}, [ex.m.map(muscleIt).join(', '), EQUIPMENT_IT[ex.e] || ex.e].filter(Boolean).join(' · '))));
 
   function render() {
     const db = getDb();

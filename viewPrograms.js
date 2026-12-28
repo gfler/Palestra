@@ -5,11 +5,14 @@ import * as store from './store.js';
 import { parseProgramText, fmtRest, parseRest, exerciseHistory, exKey } from './training.js';
 import { pickExercise, openExercise, thumb } from './exDetail.js';
 import { loadDb } from './exdb.js';
+import { MAX_WEEKS } from './meso.js';
+import { openProgression } from './editMeso.js';
+import { openMaxes } from './viewMaxes.js';
 
 const root = () => $('#v-prog');
 
 const repText = (e) => (e.repMin === e.repMax ? `${e.repMin}` : `${e.repMin}-${e.repMax}`);
-const summary = (e) => `${e.link ? 'SS · ' : ''}${e.sets} × ${repText(e)}${e.rir ? ` · RIR ${e.rir}` : ''} · rec ${fmtRest(e.restSec)}`;
+const summary = (e) => `${e.link ? 'SS · ' : ''}${e.sets} × ${repText(e)}${e.rir ? ` · RIR ${e.rir}` : ''} · rec ${fmtRest(e.restSec)}${e.plan ? ' · progressione' : ''}`;
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 export function renderPrograms() {
@@ -26,13 +29,15 @@ export function renderPrograms() {
 
   nodes.push(h('div', { class: 'btn-row' },
     h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openEditor(null) }, icon('plus', 20), ' Nuova scheda'),
-    h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => pickExercise({ onPick: (ex) => openExercise(ex.n, { dbId: ex.id }) }) }, icon('search', 20), ' Libreria esercizi')));
+    h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => pickExercise({ onPick: (ex) => openExercise(ex.n, { dbId: ex.id }) }) }, icon('search', 20), ' Libreria esercizi'),
+    h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => openMaxes() }, 'Massimali')));
 
   if (current) {
     const used = store.getWorkouts().filter((w) => w.programId === current.id).length;
     nodes.push(h('section', { class: 'card' },
       h('div', { class: 'card-head' }, h('h2', {}, current.name), h('span', { class: 'pill pill-amber' }, 'In uso')),
       h('p', { class: 'muted' }, `Dal ${fmtDay(current.createdAt)} · ${current.days.length} ${current.days.length === 1 ? 'giorno' : 'giorni'} · ${used} ${used === 1 ? 'allenamento' : 'allenamenti'} registrati`),
+      current.meso ? h('p', { class: 'muted' }, `Mesociclo di ${current.meso.weeks} settimane${current.meso.deload.length ? ` · scarico: ${current.meso.deload.join(', ')}` : ''}`) : null,
       ...current.days.map((d) => h('div', { class: 'prog-day' }, h('b', {}, d.name),
         h('ul', { class: 'ex-mini' }, d.exercises.map((e) => h('li', {}, thumb(e.name, e.dbId), h('span', {}, h('b', {}, e.name), h('small', {}, summary(e)))))))),
       h('div', { class: 'btn-row' },
@@ -80,23 +85,50 @@ export function openEditor(existing) {
   nameIn.addEventListener('input', () => { P.name = nameIn.value; });
 
   const paste = h('textarea', { rows: '7', class: 'paste', placeholder: "Esercizio  Serie × Rep  RIR  Rec  Rif\nDay A\nChest press macchina 3 × 6-10 1-2 3'\nLat machine presa prona 3 × 6-10 2 3'\nDay B\n…", 'aria-label': 'Testo della scheda' });
-  const pasteMsg = h('p', { class: 'hint', role: 'status' }, 'Funziona con righe tipo: «Nome 3 × 8-12 1-2 2\'30"». Le righe corte senza serie×rep diventano i nomi dei giorni (Day A, Giorno 2…).');
+  const pasteMsg = h('p', { class: 'hint', role: 'status' }, 'Funziona con righe tipo: «Nome 3 × 8-12 1-2 2\'30"». Le righe corte senza serie×rep diventano i nomi dei giorni (Day A, Giorno 2…). Con le settimane: «Panca 4x6 @75%; 5x5 @80%» (una voce per settimana, separate da ;).');
   const pasteBox = h('details', { class: 'paste-box' },
     h('summary', {}, 'Incolla la scheda da testo'),
     paste,
     h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => {
-      const { days, warnings } = parseProgramText(paste.value, P.days.length ? `Giorno ${String.fromCharCode(65 + P.days.length)}` : 'Giorno A');
+      const { days, warnings, weeks, deload } = parseProgramText(paste.value, P.days.length ? `Giorno ${String.fromCharCode(65 + P.days.length)}` : 'Giorno A');
       if (!days.length) { pasteMsg.textContent = 'Non ho trovato esercizi. Controlla che ogni riga abbia «serie × rep» (es. 3 × 8-12).'; return; }
       if (isNew && P.days.length === 1 && !P.days[0].exercises.length) P.days = [];
       for (const d of days) P.days.push({ id: uid(), name: d.name, exercises: d.exercises.map((e) => ({ ...blankExercise(e.name), ...e, id: uid() })) });
+      if (weeks > 1) {
+        P.meso = P.meso || { id: uid(), weeks, from: 1, since: '', deload: [] };
+        P.meso.weeks = Math.max(P.meso.weeks, weeks);
+        P.meso.deload = [...new Set([...P.meso.deload, ...deload])].sort((a, b) => a - b);
+        paintMeso();
+      }
       paste.value = '';
       const n = days.reduce((a, d) => a + d.exercises.length, 0);
-      pasteMsg.textContent = `Letti ${n} esercizi in ${days.length} ${days.length === 1 ? 'giorno' : 'giorni'}${warnings.length ? ` · ${warnings.length} righe non riconosciute` : ''}. Controlla qui sotto.`;
+      pasteMsg.textContent = `Letti ${n} esercizi in ${days.length} ${days.length === 1 ? 'giorno' : 'giorni'}${warnings.length ? ` · ${warnings.length} righe non riconosciute` : ''}. ${weeks > 1 ? `Mesociclo di ${weeks} settimane. ` : ''}Controlla qui sotto.`;
       pasteBox.open = false; paintDays();
     } }, 'Leggi il testo'),
     pasteMsg);
 
   const daysBox = h('div', { class: 'days' });
+
+  const mesoBox = h('div', { class: 'meso-edit' });
+  function paintMeso() {
+    const sel = h('select', { class: 'in-wide', 'aria-label': 'Durata del mesociclo', onchange: (ev) => {
+      const n = +ev.target.value;
+      if (!n) delete P.meso;
+      else {
+        P.meso = P.meso || { id: uid(), weeks: n, from: 1, since: '', deload: [] };
+        P.meso.weeks = n; P.meso.from = Math.min(P.meso.from, n); P.meso.deload = P.meso.deload.filter((w) => w <= n);
+      }
+      paintMeso(); paintDays();
+    } }, h('option', { value: '0' }, 'Senza settimane (scheda semplice)'),
+      Array.from({ length: MAX_WEEKS - 1 }, (_, i) => h('option', { value: String(i + 2), selected: !!P.meso && P.meso.weeks === i + 2 }, `${i + 2} settimane`)));
+    mesoBox.replaceChildren(...[field('Mesociclo', sel, true),
+      P.meso ? h('div', { class: 'chips-wrap', role: 'group', 'aria-label': 'Settimane di scarico' }, h('span', { class: 'muted small' }, 'Scarico:'),
+        Array.from({ length: P.meso.weeks }, (_, i) => h('button', { type: 'button', class: `chip-btn${P.meso.deload.includes(i + 1) ? ' on' : ''}`, 'aria-pressed': String(P.meso.deload.includes(i + 1)), 'aria-label': `Settimana ${i + 1} di scarico`, onclick: () => {
+          const at = P.meso.deload.indexOf(i + 1);
+          if (at >= 0) P.meso.deload.splice(at, 1); else P.meso.deload.push(i + 1);
+          P.meso.deload.sort((a, b) => a - b); paintMeso();
+        } }, String(i + 1)))) : null].filter(Boolean));
+  }
 
   function exerciseEditor(d, e, ei) {
     const sum = h('small', {}, summary(e));
@@ -130,6 +162,7 @@ export function openEditor(existing) {
       field('Rep min', repMin), field('Rep max', repMax),
       field('Recupero', rest), field('Carico di partenza (kg)', numIn('refKg', 0, 1000, 0.5)),
       field('Nota', note, true),
+      P.meso ? h('button', { class: 'btn btn-ghost field-wide', type: 'button', onclick: () => openProgression(P, e, () => { sum.textContent = summary(e); paintMeso(); }) }, 'Progressione per settimana') : null,
       h('button', { class: `chip-btn field-wide${e.link ? ' on' : ''}`, type: 'button', 'aria-pressed': String(!!e.link), onclick: (ev) => { e.link = !e.link; ev.currentTarget.classList.toggle('on', e.link); ev.currentTarget.setAttribute('aria-pressed', String(e.link)); } }, 'Superset con l\'esercizio successivo'),
       h('div', { class: 'btn-row field-wide' },
         h('button', { class: 'chip-btn', type: 'button', 'aria-label': 'Sposta su', onclick: () => { if (ei > 0) { [d.exercises[ei - 1], d.exercises[ei]] = [d.exercises[ei], d.exercises[ei - 1]]; paintDays(); } } }, icon('up', 16)),
@@ -171,7 +204,8 @@ export function openEditor(existing) {
       h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => save(false) }, 'Salva senza attivare')]
     : [h('button', { class: 'btn btn-primary', type: 'button', onclick: () => save(false) }, 'Salva modifiche')];
 
-  const sheet = openSheet({ title: isNew ? 'Nuova scheda' : 'Modifica scheda', content: [field('Nome della scheda', nameIn, true), pasteBox, daysBox], foot, wide: true });
+  const sheet = openSheet({ title: isNew ? 'Nuova scheda' : 'Modifica scheda', content: [field('Nome della scheda', nameIn, true), mesoBox, pasteBox, daysBox], foot, wide: true });
+  paintMeso();
   paintDays();
 }
 

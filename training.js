@@ -1,6 +1,8 @@
 // training.js — logica pura dell'allenamento (nessun DOM): lettura delle schede da testo,
 // 1RM stimato, volume, record personali, suggerimenti di progressione, ricerca nel database esercizi.
 
+import { parseMesoLine } from './meso.js';
+
 /* ------------------------------------------------------------------ */
 /* Normalizzazione                                                      */
 /* ------------------------------------------------------------------ */
@@ -13,6 +15,7 @@ export const norm = (s) =>
 export const exKey = norm;
 
 const num = (v) => Number(String(v).replace(',', '.'));
+
 
 /* ------------------------------------------------------------------ */
 /* Recupero: 3'  2'30"  90"  90s  2 min  2:30                           */
@@ -83,14 +86,18 @@ const HEADER_RE = /^(esercizio|exercise)\b.*(serie|set)/i;
 export function parseProgramText(text, defaultDay = 'Day A') {
   const days = [];
   const warnings = [];
+  const deload = new Set();
   let cur = null;
   for (const raw of String(text || '').split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
     if (HEADER_RE.test(line) || /^hevy$/i.test(line)) continue;
-    const ex = parseExerciseLine(line);
+    const meso = parseMesoLine(line);
+    const ex = meso || parseExerciseLine(line);
+    if (!meso && ex && line.includes('@')) warnings.push(line); // ha una @ che non ho capito
     if (ex) {
       if (!cur) { cur = { name: defaultDay, exercises: [] }; days.push(cur); }
+      if (meso) { meso.deload.forEach((w) => deload.add(w)); delete meso.deload; }
       cur.exercises.push(ex);
     } else if (line.length <= 40 && !/[×x]\s*\d/i.test(line)) {
       cur = { name: line.replace(/[:：]+$/, '').trim(), exercises: [] };
@@ -99,7 +106,8 @@ export function parseProgramText(text, defaultDay = 'Day A') {
       warnings.push(line);
     }
   }
-  return { days: days.filter((d) => d.exercises.length), warnings };
+  const weeks = Math.max(0, ...days.flatMap((d) => d.exercises.map((e) => (e.plan ? e.plan.length : 0))));
+  return { days: days.filter((d) => d.exercises.length), warnings, weeks, deload: [...deload].sort((a, b) => a - b) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -131,6 +139,7 @@ export function exerciseHistory(workouts, key) {
         return r > b.r ? { r, s } : b;
       }, { r: 0, s: sets[0] });
       out.push({
+        ...(w.test ? { test: true } : {}),
         date: w.startedAt, workoutId: w.id, programId: w.programId, programName: w.programName, sets,
         e1rm: best.r || null, topKg: Math.max(...sets.map((s) => s.kg)),
         volume: sets.reduce((a, s) => a + setVolume(s), 0),
@@ -166,7 +175,7 @@ export function newRecords(sets, prev) {
   if (hasPrev && kg > prev.kg) out.push({ type: 'kg', label: 'Carico massimo', value: kg });
   else if (hasPrev) {
     const best = work.filter((s) => s.kg === kg).reduce((m, s) => Math.max(m, s.reps), 0);
-    if (best > (prev.repsAt[kg] || 0) && prev.repsAt[kg]) out.push({ type: 'reps', label: `Rep a ${kg} kg`, value: best });
+    if (best > (prev.repsAt[kg] || 0) && prev.repsAt[kg]) out.push({ type: 'reps', label: `Rep a ${fmtKg(kg)} kg`, value: best });
   }
   if (hasPrev && vol > prev.volumeSet && !out.some((o) => o.type === 'kg')) out.push({ type: 'vol', label: 'Miglior serie (volume)', value: vol });
   return out;

@@ -48,7 +48,8 @@ const fmtTime = (t) => {
   const s = t - m * 60;
   return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 };
-const nf = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '–');
+const nf = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d).replace('.', ',') : '–');
+const it = (v) => String(v).replace('.', ',');
 const localDate = () => new Date().toLocaleDateString('sv-SE');
 const localTime = () => new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -131,7 +132,7 @@ function renderSession() {
   const s = loadSession();
   const list = $('#sessionLog');
   list.replaceChildren(...s.items.map((x) => h('li', { class: 'log-item' },
-    h('b', {}, `${x.exercise}${x.load ? ` · ${x.load} kg` : ''}`),
+    h('b', {}, `${x.exercise}${x.load ? ` · ${it(x.load)} kg` : ''}`),
     h('span', { class: 'log-sync', dataset: { s: x.sync || 'none' } }, x.sync === 'saved' ? 'Su Sheets' : x.sync === 'queued' ? 'In coda' : 'Locale'),
     h('small', {}, `${x.session} · ${x.total} rep (${x.valid} valide) · ${x.time}`),
   )));
@@ -251,7 +252,7 @@ function pickProgExercise() {
   setupState.progName = prog.name; setupState.day = day.name;
   $('#exName').value = ex.name; state.nameTouched = true;
   const kg = lastKgFor(ex.name, ex.refKg);
-  if (kg) $('#load').value = kg;
+  if (kg) $('#load').value = it(kg);
   setupState.profileTouched = false;
   setProfile(profileFor(ex.name));
   updateSummary();
@@ -277,7 +278,7 @@ function applySetup(s) {
   if (!s) return;
   if (s.choice || s.profile) setProfile(s.choice || s.profile);
   if (s.exercise) { $('#exName').value = s.exercise; state.nameTouched = true; }
-  if (s.load) $('#load').value = s.load;
+  if (s.load) $('#load').value = it(s.load);
   if (s.notes) $('#notes').value = s.notes;
 }
 
@@ -546,9 +547,9 @@ function fillRecord(rec) {
   return rec;
 }
 
-/** Una serie già inviata non si modifica: ogni nuova modifica crea un nuovo record. */
+/** Una serie già salvata (sul telefono, in coda o inviata) non si tocca più: ogni nuova modifica crea un record nuovo. */
 function editableRecord() {
-  if (!state.record || state.record.sync === 'saved') {
+  if (!state.record || !state.record.draft) {
     state.record = { id: uid(), date: localDate(), time: localTime(), ts: new Date().toISOString(), sync: 'none', draft: true };
   }
   return state.record;
@@ -840,7 +841,13 @@ function updateSummary() {
     h('button', { type: 'button', class: 'link-btn', onclick: backToIntake }, 'Cambia esercizio')].filter(Boolean));
 }
 
+/** Passando a un'altra serie il record già salvato resta com'è. */
+function detachRecord() {
+  if (state.record && !state.record.draft) state.record = null;
+}
+
 function backToIntake() {
+  detachRecord();
   video.pause();
   ['#setup', '#player', '#report', '#dock'].forEach((sel) => { $(sel).hidden = true; });
   $('#intake').hidden = false;
@@ -872,7 +879,7 @@ $('#btnLogSet').addEventListener('click', () => {
   const prog = setupState.mode === 'prog' ? store.activeProgram() : null;
   const day = prog ? prog.days.find((d) => d.name === setupState.day) : null;
   const res = logVideoSet({ name: st.exercise, kg: st.load, reps: a.summary.total, valid: a.summary.valid, vel: a.summary.velMean, loss: a.summary.velLoss, profile: a.meta.profile, program: prog, day });
-  const msg = `${res.started ? 'Allenamento avviato · ' : ''}Serie ${res.setNo} di ${st.exercise}: ${st.load || 0} kg × ${a.summary.total}`;
+  const msg = `${res.started ? 'Allenamento avviato · ' : ''}Serie ${res.setNo} di ${st.exercise}: ${it(st.load || 0)} kg × ${a.summary.total}`;
   toast(msg, 'ok', 5000);
   state.loggedFor = a;
   $('#btnLogSet').textContent = 'Segnata · vai all\'allenamento';
@@ -1009,11 +1016,11 @@ function renderCompare() {
     const diff = now - before;
     if (Math.abs(diff) < Math.pow(10, -d) / 2) { items.push(h('li', {}, label, h('span', { class: 'delta', dataset: { tone: 'flat' } }, '=' ))); continue; }
     const tone = better === 'flat' ? 'flat' : (better === 'up') === (diff > 0) ? 'good' : 'bad';
-    items.push(h('li', {}, label, h('span', { class: 'delta', dataset: { tone } }, `${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(d)}${unit}`)));
+    items.push(h('li', {}, label, h('span', { class: 'delta', dataset: { tone } }, `${diff > 0 ? '+' : '−'}${it(Math.abs(diff).toFixed(d))}${unit}`)));
   }
   if (!items.length) { card.hidden = true; return; }
   const [y, m, dd] = String(prev.date).split('-');
-  $('#compareTitle').textContent = `Rispetto al ${dd}/${m}${prev.load ? ` (${prev.load} kg)` : ''}`;
+  $('#compareTitle').textContent = `Rispetto al ${dd}/${m}${prev.load ? ` (${it(prev.load)} kg)` : ''}`;
   $('#compareList').replaceChildren(...items);
   card.hidden = false;
 }
@@ -1180,7 +1187,7 @@ function explain(err) {
     case 'OFFLINE': return 'In coda offline: si invia al ritorno della rete';
     case 'AUTH': return 'Serve riconnettere Google: tocca il badge in alto';
     case 'CONFIG': return 'Collega il foglio nelle impostazioni (URL dello script)';
-    case 'KEY': return 'Parola segreta diversa da quella nello script';
+    case 'KEY': return /predefinita/i.test(err.message || '') ? err.message : 'Parola segreta diversa da quella nello script';
     case 'ACCESS': return 'Accesso al foglio negato: controlla URL e permessi';
     default: return (err && err.message) || 'Invio non riuscito';
   }
@@ -1445,7 +1452,7 @@ $('#btnCopyScript').addEventListener('click', async () => {
     // la chiave segreta va già dentro lo script: niente modifiche nell'editor di Google
     let key = $('#setScriptKey').value.trim();
     if (!key || key === 'cambiami') {
-      key = `fulcro-${Math.random().toString(36).slice(2, 8)}${Math.random().toString(36).slice(2, 6)}`;
+      key = `fulcro-${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => (b % 36).toString(36)).join('')}`;
       $('#setScriptKey').value = key;
       sheets.saveSettings(readSettingsForm());
     }
@@ -1487,6 +1494,7 @@ $('#btnInstall').addEventListener('click', async () => {
 
 window.fulcroTech = {
   prefill({ exercise, load, fromProgram }) {
+    detachRecord();
     applySetup({ exercise, load: load || 0, profile: profileFor(exercise) });
     setupState.profileTouched = false;
     const prog = fromProgram ? store.activeProgram() : null;
@@ -1499,7 +1507,7 @@ window.fulcroTech = {
     } else { setupState.day = ''; setupState.progName = ''; setMode('free'); }
     if (di >= 0) { setPage('prog'); intake.day = di; intake.dayTouched = true; pickFromProg(prog, di, prog.days[di].exercises.findIndex((e) => exKey(e.name) === exKey(exercise))); }
     updateSummary();
-    onMetaChange();
+    if (state.record) onMetaChange(); else updateDock();
   },
 };
 renderSession();

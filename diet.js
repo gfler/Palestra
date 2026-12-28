@@ -1,17 +1,20 @@
 // diet.js — dati del piano alimentare e del diario quotidiano (dieta, integratori, peso, vita, passi).
 // Tutto resta sul dispositivo (localStorage); su Google Sheets va una copia (Dieta_Log, Dieta_Piano).
 
+import { load, save as store, isObj, unblock } from './safeStore.js';
+
 const KEY = 'fulcro.diet';
 export const WEEK = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
 export const MEAL_ORDER = ['colazione', 'spuntino', 'pranzo', 'merenda', 'cena', 'giornata'];
 export const MEAL_LABEL = { colazione: 'Colazione', spuntino: 'Spuntino mattina', pranzo: 'Pranzo', merenda: 'Merenda', cena: 'Cena', giornata: "Nell'arco della giornata" };
 
-const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-let D = Object.assign({ plan: null, log: {}, creaStart: null, stepsGoal: 10000 }, read());
+const blank = () => ({ plan: null, log: {}, creaStart: null, stepsGoal: 10000 });
+const shape = (v) => isObj(v) && (v.log === undefined || isObj(v.log)) && (v.plan == null || Array.isArray(v.plan.giorni));
+let D = Object.assign(blank(), load(KEY, {}, shape));
 const subs = new Set();
 export const subscribe = (f) => { subs.add(f); return () => subs.delete(f); };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { /* spazio pieno */ }
+  if (!store(KEY, D)) window.dispatchEvent(new CustomEvent('fulcro:savefail', { detail: { key: KEY } }));
   subs.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
 }
 export const get = () => D;
@@ -234,4 +237,23 @@ export function planRows() {
   const parts = [];
   for (let i = 0; i < json.length; i += 45000) parts.push(json.slice(i, i + 45000)); // limite di 50.000 caratteri per cella
   return [['Versione', 'Data_Caricamento', ...parts.map((_, i) => (i ? `JSON_Piano_${i + 1}` : 'JSON_Piano'))], [D.plan.versione || '', D.plan.importedAt || '', ...parts]];
+}
+
+/* ------------------------------ ripristino da backup ------------------------------ */
+
+/** Unisce la dieta di un backup: non cancella nulla, sul telefono vince quello che c'è già. */
+export function mergeBackup(raw) {
+  if (!shape(raw)) return 0;
+  unblock(KEY);
+  let n = 0;
+  if (!D.plan && raw.plan) D.plan = raw.plan;
+  if (!D.creaStart && typeof raw.creaStart === 'string') D.creaStart = raw.creaStart;
+  for (const [date, l] of Object.entries(raw.log || {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isObj(l)) continue;
+    const mine = D.log[date];
+    const base = { ...l, meals: { ...(isObj(l.meals) ? l.meals : {}) }, choices: { ...(isObj(l.choices) ? l.choices : {}) } };
+    if (!mine) { D.log[date] = base; n++; } else D.log[date] = { ...base, ...mine, meals: { ...base.meals, ...mine.meals }, choices: { ...base.choices, ...mine.choices } };
+  }
+  save();
+  return n;
 }

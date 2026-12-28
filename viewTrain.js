@@ -1,6 +1,6 @@
 // viewTrain.js — schermata «Allenamento»: avvio da scheda, registro serie, timer di recupero, riepilogo con record.
 
-import { $, h, icon, toast, uid, openSheet, confirmTap, fmtDay, fmtDayLong, fmtClock, fmtDuration, mmss, fmtNum, explainErr } from './dom.js';
+import { $, h, icon, toast, uid, openSheet, askConfirm, confirmTap, fmtDay, fmtDayLong, fmtClock, fmtDuration, mmss, fmtNum, explainErr } from './dom.js';
 import * as store from './store.js';
 import {
   exKey, exerciseHistory, records, newRecords, suggest, est1RM, isWorking, workoutVolume, workoutSets, fmtKg, fmtRest, parseRest,
@@ -16,6 +16,11 @@ import { openCheckin, applyCheckin } from './checkin.js';
 import { openCoach } from './viewCoach.js';
 import { resolve } from './exdb.js';
 import { mountHealthCard, getTodayReadiness } from './viewHealth.js';
+import { WEEK_TARGET, WEEK_MIN, mondayOf, daysPerWeek, weekStreak } from './goals.js';
+import { openEditWorkout } from './editWorkout.js';
+import { mesoState, weekGroups, formatWeek, loadFor, currentMax } from './meso.js';
+import { openMaxes, offerMaxes } from './viewMaxes.js';
+import { autoBackup } from './backup.js';
 
 const deloadOn = () => { try { return localStorage.getItem('fulcro.deload') === '1'; } catch { return false; } };
 const setDeload = (v) => { try { localStorage.setItem('fulcro.deload', v ? '1' : '0'); } catch { /* ignora */ } };
@@ -163,9 +168,40 @@ function tick() {
 
 const avg = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 
-export function planExercise(pe, deload = false) {
+const lastSession = (key) => exerciseHistory(store.getWorkouts(), key).filter((x) => !x.test).at(-1) || null;
+
+/** Esercizio di un mesociclo, settimana `week`: serie e kg calcolati (tutti correggibili a mano). */
+function planWeek(pe, groups, week, deload) {
   const key = exKey(pe.name);
-  const last = exerciseHistory(store.getWorkouts(), key).at(-1) || null;
+  const last = lastSession(key);
+  const entry = store.getMaxes()[key];
+  const max = currentMax(entry);
+  const inc = store.getInc();
+  const sug = last ? suggest({ sets: pe.sets, repMin: pe.repMin, repMax: pe.repMax, rir: pe.rir }, last, inc) : null;
+  let sets = [];
+  for (const g of groups) {
+    const kg = loadFor(g, max && max.kg, entry && entry.trainPct, inc) ?? (g.mode === 'pct' ? null : (sug ? sug.kg ?? null : pe.refKg));
+    for (let i = 0; i < g.n; i++) {
+      sets.push({ type: 'normal', kg, reps: g.lo || null, rir: null, done: false, ts: null, hl: false,
+        ...(g.amrap ? { amrap: true } : {}), ...(g.mode === 'pct' ? { pct: g.val } : {}), ...(g.rest != null ? { rest: g.rest } : {}) });
+    }
+  }
+  if (deload) sets = sets.slice(0, C.deloadSets(sets.length)).map((x) => ({ ...x, kg: C.deloadKg(x.kg) }));
+  const first = groups[0];
+  const needsMax = groups.some((g) => g.mode === 'pct') && !max;
+  return {
+    name: pe.name, dbId: pe.dbId || null, restSec: first.rest ?? pe.restSec, note: '', link: !!pe.link, progress: null,
+    target: { sets: sets.length, repMin: first.lo || 1, repMax: first.hi || first.lo || 1, rir: first.mode === 'rir' ? first.val : '' },
+    scheme: `Settimana ${week}: ${formatWeek(groups)}`,
+    hint: needsMax ? 'Manca il massimale: aggiungilo in Schede, «Massimali». Intanto scrivi tu i kg.' : '',
+    refText: pe.note || '', sets,
+  };
+}
+
+export function planExercise(pe, deload = false, meso = null) {
+  if (meso && weekGroups(pe, meso.week).length) return planWeek(pe, weekGroups(pe, meso.week), meso.week, deload && !meso.deload);
+  const key = exKey(pe.name);
+  const last = lastSession(key);
   const target = { sets: pe.sets, repMin: pe.repMin, repMax: pe.repMax, rir: pe.rir };
   const sug = suggest(target, last, store.getInc());
   const nSets = deload ? C.deloadSets(pe.sets) : pe.sets;
@@ -190,11 +226,15 @@ export function planExercise(pe, deload = false) {
 }
 
 export function startWorkout(program, day, { deload = false, checkin = null, readiness = null } = {}) {
+  const state = program && day ? mesoState(program, store.getWorkouts()) : null;
+  const meso = state ? { id: program.meso.id, week: state.week, weeks: state.weeks, deload: state.deload } : null;
+  if (meso && meso.deload) deload = false; // lo scarico è già scritto nella scheda
   const W = {
+    ...(meso ? { meso } : {}),
     id: uid(), programId: program ? program.id : null, programName: program ? program.name : '',
     dayId: day ? day.id : null, dayName: day ? `${day.name}${deload ? ' (scarico)' : ''}` : 'Allenamento libero',
     startedAt: new Date().toISOString(), endedAt: null, note: '',
-    exercises: day ? day.exercises.map((e) => planExercise(e, deload)) : [], prep: { warm: [], cool: [] },
+    exercises: day ? day.exercises.map((e) => planExercise(e, deload, meso)) : [], prep: { warm: [], cool: [] },
   };
   if (checkin) { W.checkin = checkin; applyCheckin(W, checkin); }
   if (readiness && readiness.result && readiness.result.state !== 'learning') W.readiness = { state: readiness.result.state, date: readiness.result.usedDate };
@@ -241,16 +281,68 @@ function weekStart(d = new Date()) {
   return x;
 }
 
+function goalCard(workouts) {
+  const done = daysPerWeek(workouts).get(mondayOf()) || 0;
+  const streak = weekStreak(workouts);
+  const text = `Minimo ${WEEK_MIN}, obiettivo ${WEEK_TARGET}${done >= WEEK_TARGET ? ' · raggiunto' : done >= WEEK_MIN ? ' · settimana valida' : ''}`;
+  return h('section', { class: `card goal${done >= WEEK_MIN ? ' ok' : ''}` },
+    h('div', { class: 'card-head' }, h('h2', {}, 'Obiettivo settimanale'), h('b', { class: 'goal-n' }, `${done}/${WEEK_TARGET}`)),
+    h('div', { class: 'goal-bar', role: 'img', 'aria-label': `${done} allenamenti su ${WEEK_TARGET}` },
+      Array.from({ length: WEEK_TARGET }, (_, i) => h('i', { class: `${i < done ? 'on' : ''}${i === WEEK_MIN - 1 ? ' min' : ''}` }))),
+    h('p', { class: 'muted' }, text),
+    h('p', { class: 'goal-streak' }, icon('bolt', 16), ` ${streak} ${streak === 1 ? 'settimana' : 'settimane'} di fila con almeno ${WEEK_MIN} allenamenti`));
+}
+
 function weekStrip(workouts) {
   const m0 = weekStart().getTime();
   const trained = new Set(workouts.map((w) => new Date(w.startedAt).toLocaleDateString('sv-SE')));
   const today = new Date().toLocaleDateString('sv-SE');
   return h('div', { class: 'week', role: 'img', 'aria-label': 'Allenamenti di questa settimana' },
     ['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((l, i) => {
-      const day = new Date(m0 + i * 86400000);
+      const day = new Date(m0); day.setDate(day.getDate() + i);
       const key = day.toLocaleDateString('sv-SE');
       return h('span', { class: `week-d${trained.has(key) ? ' on' : ''}${key === today ? ' today' : ''}` }, l, h('i', {}, trained.has(key) ? icon('check', 18) : null));
     }));
+}
+
+/** Settimana del mesociclo, con scelta a mano; a blocco finito propone di aggiornare i massimali. */
+function mesoBar(prog, meso) {
+  const jump = (week, fresh = false) => {
+    store.saveProgram({ ...prog, meso: { ...prog.meso, id: fresh ? uid() : prog.meso.id, from: week, since: new Date().toISOString() } });
+    render();
+  };
+  const sel = h('select', { class: 'meso-week', 'aria-label': 'Settimana del mesociclo', onchange: (e) => jump(+e.target.value) },
+    Array.from({ length: meso.weeks }, (_, i) => h('option', { value: String(i + 1), selected: meso.week === i + 1 }, `Settimana ${i + 1} di ${meso.weeks}${prog.meso.deload.includes(i + 1) ? ' · scarico' : ''}`)));
+  return h('div', { class: 'meso-bar' }, sel,
+    h('button', { class: 'chip-btn', type: 'button', onclick: () => openMaxes() }, 'Massimali'),
+    meso.complete ? h('div', { class: 'meso-end' }, h('p', {}, 'Blocco completato.'),
+      h('div', { class: 'btn-row' },
+        h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => offerMaxes({ program: prog }) }, 'Aggiorna i massimali'),
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => jump(1, true) }, 'Ricomincia il blocco'))) : null);
+}
+
+/** Seduta di test: avvicinamento e tre singole in salita partendo dal massimale attuale. */
+export function startTest(names) {
+  if (store.getActive()) { toast('C\'è già un allenamento aperto', 'error'); return false; }
+  const inc = store.getInc();
+  const exercises = names.map((name) => {
+    const max = currentMax(store.getMaxes()[exKey(name)]);
+    const at = (pct) => (max ? loadFor({ mode: 'pct', val: pct }, max.kg, 100, inc) : null);
+    const set = (type, pct, reps) => ({ type, kg: at(pct), reps, rir: null, done: false, ts: null });
+    return {
+      name, dbId: null, restSec: 180, note: '', link: false, progress: null, refText: '',
+      target: { sets: 3, repMin: 1, repMax: 1, rir: '' },
+      hint: max ? 'Sali solo se la singola precedente è pulita.' : 'Sali a piccoli passi fino a una singola pesante ma pulita.',
+      sets: [set('warmup', 50, 5), set('warmup', 70, 3), set('warmup', 85, 1), set('normal', 95, 1), set('normal', 100, 1), set('normal', 102.5, 1)],
+    };
+  });
+  store.setActive({ id: uid(), programId: null, programName: '', dayId: null, dayName: 'Test massimali', test: true, startedAt: new Date().toISOString(), endedAt: null, note: '', exercises, prep: { warm: [], cool: [] } });
+  store.saveActive();
+  holdScreen();
+  render();
+  document.querySelector('#tabbar button[data-view="train"]')?.click();
+  window.scrollTo({ top: 0 });
+  return true;
 }
 
 function renderHome() {
@@ -267,8 +359,6 @@ function renderHome() {
       ? `${thisWeek.length} ${thisWeek.length === 1 ? 'allenamento' : 'allenamenti'} questa settimana · ${fmtNum(thisWeek.reduce((a, w) => a + workoutVolume(w), 0))} kg di volume.`
       : 'Inserisci la tua scheda, registra serie e recuperi, guarda i progressi nel tempo.')));
   const healthHost = h('div', { class: 'health-host' });
-  nodes.push(healthHost);
-  if (workouts.length) nodes.push(weekStrip(workouts));
 
   if (!prog) {
     nodes.push(h('section', { class: 'card empty' },
@@ -276,24 +366,30 @@ function renderHome() {
       h('p', { class: 'muted' }, 'Incolla la scheda che hai già (anche da Hevy) oppure creala a mano. Potrai cambiarla quando vuoi: lo storico resta.'),
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => goProg() }, 'Crea la scheda')));
   } else {
+    const meso = mesoState(prog, workouts);
     const lastDayId = workouts.filter((w) => w.programId === prog.id).at(-1)?.dayId;
     const idx = prog.days.findIndex((d) => d.id === lastDayId);
-    const nextIdx = prog.days.length ? (idx + 1) % prog.days.length : -1;
+    let nextIdx = prog.days.length ? (idx + 1) % prog.days.length : -1;
+    if (meso && !meso.complete) { const open = prog.days.findIndex((d) => d.exercises.length && !meso.done.has(d.id)); if (open >= 0) nextIdx = open; }
     nodes.push(h('section', { class: 'card' },
       h('div', { class: 'card-head' }, h('h2', {}, prog.name), h('button', { class: 'link-btn', type: 'button', onclick: () => goProg() }, 'Gestisci')),
+      meso ? mesoBar(prog, meso) : null,
       prog.days.length ? h('div', { class: 'day-list' }, prog.days.map((d, i) => {
         const last = workouts.filter((w) => w.dayId === d.id).at(-1);
         return h('button', { class: `day-btn${i === nextIdx ? ' next' : ''}`, type: 'button', onclick: async () => { const rd = getTodayReadiness(); const c = await openCheckin(d.name, { readiness: rd }); if (c === false) return; startWorkout(prog, d, { deload: deloadOn(), checkin: c, readiness: rd }); } },
-          h('span', { class: 'day-t' }, i === nextIdx ? h('em', { class: 'next-tag' }, 'Prossimo') : null, h('b', {}, d.name), h('small', {}, i === nextIdx ? `${d.exercises.slice(0, 3).map((e) => e.name).join(' · ')}${d.exercises.length > 3 ? ` · +${d.exercises.length - 3}` : ''}` : `${d.exercises.length} esercizi${last ? ` · ultima volta ${fmtDay(last.startedAt)}` : ''}`)),
+          h('span', { class: 'day-t' }, i === nextIdx ? h('em', { class: 'next-tag' }, 'Prossimo') : null, h('b', {}, d.name), h('small', {}, meso && !meso.complete && meso.done.has(d.id) ? 'fatto questa settimana' : i === nextIdx ? `${d.exercises.slice(0, 3).map((e) => e.name).join(' · ')}${d.exercises.length > 3 ? ` · +${d.exercises.length - 3}` : ''}` : `${d.exercises.length} esercizi${last ? ` · ultima volta ${fmtDay(last.startedAt)}` : ''}`)),
           icon('play', 22));
       })) : h('p', { class: 'muted' }, 'Questa scheda non ha ancora giorni: aggiungili da «Gestisci».'),
       h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => startWorkout(null, null) }, 'Allenamento libero')));
   }
 
+  if (workouts.length) nodes.push(weekStrip(workouts), goalCard(workouts));
+  nodes.push(healthHost);
+
   if (prog) {
     const dl = C.deloadAdvice(workouts, prog);
     const on = deloadOn();
-    if (dl.due || on) {
+    if ((dl.due && !prog.meso) || on) {
       nodes.push(h('section', { class: `card${on ? ' deload-on' : ''}` },
         h('h2', {}, on ? 'Settimana di scarico attiva' : 'Valuta una settimana di scarico'),
         h('p', { class: 'muted' }, on ? 'Gli allenamenti partono con una serie in meno e carichi −10%. Quando hai finito, torna alla normalità.' : dl.text),
@@ -326,6 +422,7 @@ function renderHome() {
           h('span', { class: 'wo-d' }, h('b', {}, w.dayName), h('small', {}, `${fmtDayLong(w.startedAt)} · ${w.programName || 'libero'}`)),
           h('span', { class: 'wo-n' }, `${fmtNum(workoutVolume(w))} kg`, h('small', {}, `${workoutSets(w)} serie`)))))) ));
   }
+  nodes.push(h('button', { class: 'btn btn-ghost add-past', type: 'button', onclick: () => openEditWorkout(null) }, icon('plus', 20), ' Aggiungi un allenamento passato'));
   r.replaceChildren(...nodes);
   mountHealthCard(healthHost);
 }
@@ -346,7 +443,9 @@ export function openWorkoutDetail(w) {
         h('div', { class: 'detail-sets' }, e.sets.map((s) => h('span', { class: `set-chip${s.type !== 'normal' ? ' t-' + s.type : ''}` }, `${fmtKg(s.kg)}×${s.reps ?? '–'}${Number.isFinite(s.rir) ? ` @${s.rir}` : ''}`))),
         e.note ? h('p', { class: 'muted' }, e.note) : null)),
     ],
-    foot: h('div', { class: 'btn-col' }, img, del),
+    foot: h('div', { class: 'btn-col' }, img,
+      h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { sheet.el.close(); openEditWorkout(w); } }, icon('edit', 20), ' Modifica'),
+      del),
   });
   confirmTap(del, 'Tocca di nuovo per eliminare', () => { store.deleteWorkout(w.id); sheet.close(); toast('Allenamento eliminato'); });
 }
@@ -378,15 +477,14 @@ function renderActive() {
     store.setActive(null); releaseScreen(); runTick(); render(); toast('Avvio annullato: non è stato salvato niente');
   } }, '← Annulla avvio') : null;
   const head = h('section', { class: 'card wo-head' },
-    undo,
-    h('div', {}, h('h1', { class: 'wo-title' }, W.dayName), h('p', { class: 'muted' }, `${W.programName || 'Libero'} · `, elapsed)),
+    h('div', {}, h('p', { class: 'muted' }, elapsed, ` · ${W.programName || 'Libero'}${W.meso ? ` · Settimana ${W.meso.week}/${W.meso.weeks}${W.meso.deload ? ' (scarico)' : ''}` : ''}`), h('h1', { class: 'wo-title' }, W.dayName)),
     h('div', { class: 'btn-row' },
       h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => openCoach({ tab: 'warm', sel: 'active' }) }, 'Coach'),
       h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: finishWorkout }, 'Termina')));
 
   const cards = W.exercises.map((ex, i) => exerciseCard(W, ex, i));
   const add = h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => addExerciseSheet(W) }, icon('plus', 20), ' Aggiungi esercizio');
-  r.replaceChildren(head, prepCard(W, 'warm'), ...cards, add, prepCard(W, 'cool'), h('div', { class: 'wo-foot' }, bye));
+  r.replaceChildren(...[undo, head].filter(Boolean), prepCard(W, 'warm'), ...cards, add, prepCard(W, 'cool'), h('div', { class: 'wo-foot' }, bye));
   markNow();
 
   clearInterval(elapsedId);
@@ -445,13 +543,11 @@ function exerciseCard(W, ex, ei) {
 
   const noteBox = h('textarea', { class: 'ex-note', rows: '2', placeholder: 'Nota su questo esercizio (regolazioni, sensazioni…)', 'aria-label': `Nota ${ex.name}`, hidden: !ex.note, value: ex.note || '' });
   noteBox.addEventListener('input', () => { ex.note = noteBox.value.slice(0, 300); store.saveActive(); });
-  const rm = h('button', { class: 'link-btn danger', type: 'button' }, 'Rimuovi');
-  confirmTap(rm, 'Conferma', () => { W.exercises.splice(ei, 1); store.saveActive(); render(); });
-
   card.append(...[head,
     ex.link && nextEx ? h('p', { class: 'hint-ss' }, `Superset con «${nextEx.name}»: niente recupero fra i due.`) : null,
     C.plateau(exerciseHistory(store.getWorkouts(), exKey(ex.name))).stalled ? h('button', { class: 'chip-btn on', type: 'button', onclick: () => openCoach({ tab: 'adv', sel: 'active' }) }, 'Fermo da 4 sedute: idee') : null,
     ex.hint ? h('p', { class: `hint-amber${ex.progress === 'up' ? ' hint-up' : ''}` }, icon(ex.progress === 'up' ? 'up' : 'bolt', 16), ' ', ex.hint) : null,
+    ex.scheme ? h('p', { class: 'meso-scheme' }, ex.scheme) : null,
     ex.refText ? h('p', { class: 'hint-ref' }, `Dalla scheda: ${ex.refText}`) : null,
     lastLine ? h('p', { class: 'muted small' }, lastLine) : null,
     h('div', { class: 'set-head' }, h('span', {}, 'Serie'), h('span', {}, 'kg'), h('span', {}, 'Rep'), h('span', {}, 'RIR'), h('span', {}, '')),
@@ -462,19 +558,17 @@ function exerciseCard(W, ex, ei) {
         ex.sets.push({ type: 'normal', kg: prev ? prev.kg : null, reps: prev ? prev.reps : null, rir: null, done: false, ts: null });
         store.saveActive(); rebuild();
       } }, icon('plus', 16), ' Serie'),
-      h('button', { class: 'chip-btn', type: 'button', onclick: () => { if (ex.sets.length > 1) { ex.sets.pop(); store.saveActive(); rebuild(); } } }, '− Serie'),
+      h('button', { class: 'chip-btn', type: 'button', onclick: async () => {
+        if (ex.sets.length <= 1) return;
+        const last = ex.sets.at(-1);
+        if (last.done && !(await askConfirm({ title: 'Eliminare la serie fatta?', text: `L'ultima serie di ${ex.name} (${fmtKg(last.kg)} kg × ${last.reps}) è già segnata come completata.`, ok: 'Elimina serie', danger: true }))) return;
+        const at = ex.sets.indexOf(last);
+        if (at < 0 || store.getActive() !== W) return;
+        ex.sets.splice(at, 1); store.saveActive(); rebuild();
+      } }, '− Serie'),
       h('button', { class: 'chip-btn', type: 'button', onclick: () => { noteBox.hidden = !noteBox.hidden; if (!noteBox.hidden) noteBox.focus(); } }, icon('edit', 16), ' Nota'),
-      h('button', { class: 'chip-btn', type: 'button', onclick: () => {
-        if (ex.sets.some((s) => s.type === 'warmup')) { toast('Le serie di riscaldamento ci sono già'); return; }
-        const first = ex.sets.find((s) => s.kg > 0);
-        const ramp = C.warmupRamp(first && first.kg);
-        if (!ramp.length) { toast('Inserisci prima il carico di lavoro', 'error'); return; }
-        ex.sets.unshift(...ramp.map((x) => ({ type: 'warmup', kg: x.kg, reps: x.reps, rir: null, done: false, ts: null })));
-        store.saveActive(); rebuild();
-      } }, icon('bolt', 16), ' Riscaldamento'),
-      nextEx ? h('button', { class: `chip-btn${ex.link ? ' on' : ''}`, type: 'button', 'aria-pressed': String(!!ex.link), onclick: () => { ex.link = !ex.link; store.saveActive(); render(); } }, 'Superset') : null,
       h('button', { class: 'chip-btn', type: 'button', onclick: () => analyze({ name: ex.name, kg: ex.sets.find((s) => s.kg)?.kg ?? null, fromProgram: true }) }, icon('lens', 16), ' Tecnica'),
-      rm),
+      h('button', { class: 'chip-btn', type: 'button', onclick: () => moreSheet(W, ex, rebuild) }, 'Altro')),
     noteBox].filter(Boolean));
   refresh();
   return card;
@@ -503,8 +597,8 @@ function setRow(W, ex, ei, s, si, refresh, rebuild) {
     const order = ['normal', 'warmup', 'drop', 'failure'];
     s.type = order[(order.indexOf(s.type) + 1) % order.length]; store.saveActive(); rebuild();
   } }, setLabel(ex, si));
-  const kg = h('input', { class: 'in', type: 'text', inputmode: 'decimal', value: s.kg ?? '', placeholder: '0', 'aria-label': `Kg serie ${si + 1}`, autocomplete: 'off' });
-  const reps = h('input', { class: 'in', type: 'text', inputmode: 'numeric', value: s.reps ?? '', placeholder: '0', 'aria-label': `Rep serie ${si + 1}`, autocomplete: 'off' });
+  const kg = h('input', { class: 'in', type: 'text', inputmode: 'decimal', value: s.kg == null ? '' : String(s.kg).replace('.', ','), placeholder: '0', 'aria-label': `Kg serie ${si + 1}`, autocomplete: 'off' });
+  const reps = h('input', { class: 'in', type: 'text', inputmode: 'numeric', value: s.reps ?? '', placeholder: s.amrap ? 'max' : '0', 'aria-label': `Rep serie ${si + 1}`, autocomplete: 'off' });
   const rir = h('select', { class: 'in in-rir', 'aria-label': `RIR serie ${si + 1}` },
     h('option', { value: '' }, '–'), ...[0, 1, 2, 3, 4, 5].map((n) => h('option', { value: String(n), selected: s.rir === n }, String(n))));
   kg.addEventListener('input', () => { s.kg = num(kg.value); store.saveActive(); });
@@ -519,21 +613,22 @@ function setRow(W, ex, ei, s, si, refresh, rebuild) {
       s.done = true; s.ts = new Date().toISOString();
       const next = ex.sets[si + 1];
       if (next && !next.done) {
-        if (next.kg == null) next.kg = s.kg;
-        if (next.reps == null) next.reps = s.reps;
+        if (next.kg == null && next.pct === s.pct) next.kg = s.kg;
+        if (next.reps == null && !next.amrap) next.reps = s.reps;
       }
       store.saveActive();
       justDone = { key: `${ei}:${si}`, pr: livePR(ex, s) };
       const isLast = si === ex.sets.length - 1 && ei === W.exercises.length - 1;
       const linkedFwd = ex.link && W.exercises[ei + 1];
       const pair = ei > 0 && W.exercises[ei - 1].link ? W.exercises[ei - 1] : null;
-      if (!isLast && s.type !== 'warmup' && !linkedFwd) startRest(pair ? Math.max(pair.restSec, ex.restSec) : ex.restSec, pair ? `Superset: ${pair.name} + ${ex.name}` : ex.name);
+      if (!isLast && s.type !== 'warmup' && !linkedFwd) startRest(pair ? Math.max(pair.restSec, s.rest ?? ex.restSec) : s.rest ?? ex.restSec, pair ? `Superset: ${pair.name} + ${ex.name}` : ex.name);
       else if (s.type === 'warmup') startRest(Math.min(60, ex.restSec), `${ex.name} · riscaldamento`);
       rebuild();
     } else { s.done = false; store.saveActive(); rebuild(); }
   } }, icon('check', 22));
   if (s.tech) row.classList.add('from-video');
   row.append(typeBtn, kg, reps, rir, ok);
+  if (s.amrap) row.append(h('span', { class: 'set-amrap' }, 'AMRAP: fai più ripetizioni che puoi'));
   if (justDone && justDone.key === `${ei}:${si}` && s.done) {
     // serie appena segnata: la spunta si disegna, la riga lampeggia; se è un record, festa
     const jd = justDone; justDone = null;
@@ -561,6 +656,71 @@ function restSheet(ex, chip) {
         ex.restSec = sec; store.saveActive(); chip.replaceChildren(icon('timer', 16), ` ${fmtRest(sec)}`); sheet.close();
       },
     }, fmtRest(sec)))),
+  });
+}
+
+/** Le azioni meno usate di un esercizio. */
+function moreSheet(W, ex, rebuild) {
+  const at = () => W.exercises.indexOf(ex);
+  const i = at();
+  const next = W.exercises[i + 1];
+  const item = (label, fn, attrs = {}) => h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { sheet.el.close(); if (store.getActive() === W && at() >= 0) fn(); }, ...attrs }, label);
+  const warm = () => {
+    if (ex.sets.some((s) => s.type === 'warmup')) { toast('Le serie di riscaldamento ci sono già'); return; }
+    const first = ex.sets.find((s) => s.kg > 0);
+    const ramp = C.warmupRamp(first && first.kg);
+    if (!ramp.length) { toast('Inserisci prima il carico di lavoro', 'error'); return; }
+    ex.sets.unshift(...ramp.map((x) => ({ type: 'warmup', kg: x.kg, reps: x.reps, rir: null, done: false, ts: null })));
+    store.saveActive(); rebuild();
+  };
+  const rm = h('button', { class: 'link-btn danger', type: 'button' }, 'Rimuovi esercizio');
+  confirmTap(rm, 'Conferma', () => { sheet.el.close(); const k = at(); if (k >= 0) { W.exercises.splice(k, 1); store.saveActive(); render(); } });
+  const sheet = openSheet({
+    title: ex.name,
+    content: h('div', { class: 'alt-sheet' },
+      item('Aggiungi serie di riscaldamento', warm),
+      next ? item(ex.link ? 'Sciogli il superset' : `Superset con «${next.name}»`, () => { ex.link = !ex.link; store.saveActive(); render(); }, { 'aria-pressed': String(!!ex.link) }) : null,
+      item('Sostituisci esercizio', () => substituteSheet(W, ex)),
+      i > 0 ? item('Sposta su', () => moveExercise(W, at(), -1)) : null,
+      next ? item('Sposta giù', () => moveExercise(W, at(), 1)) : null,
+      rm),
+  });
+}
+
+function moveExercise(W, i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= W.exercises.length) return;
+  // i superset che toccano le due posizioni si sciolgono: le coppie cambierebbero senza che si veda
+  for (const k of [Math.min(i, j) - 1, i, j]) if (W.exercises[k]) W.exercises[k].link = false;
+  [W.exercises[i], W.exercises[j]] = [W.exercises[j], W.exercises[i]];
+  store.saveActive(); render();
+  document.querySelectorAll('#v-train .ex-card')[j]?.scrollIntoView({ block: 'nearest' });
+}
+
+/** Cambia esercizio al volo: le serie già fatte restano al vecchio, le altre passano al nuovo. */
+export function substitute(W, ex, name, dbId = null) {
+  const at = W.exercises.indexOf(ex);
+  const clean = String(name).trim().slice(0, 80);
+  if (at < 0 || !clean) return false;
+  const done = ex.sets.filter((s) => s.done);
+  const left = Math.max(1, ex.sets.filter((s) => !s.done && s.type !== 'warmup').length);
+  const next = planExercise({ name: clean, dbId, sets: left, repMin: ex.target.repMin, repMax: ex.target.repMax, rir: ex.target.rir, restSec: ex.restSec, ref: '', refKg: null, refReps: null });
+  next.link = ex.link;
+  if (done.length) { ex.sets = done; ex.link = false; W.exercises.splice(at + 1, 0, next); } else W.exercises.splice(at, 1, next);
+  return true;
+}
+
+function substituteSheet(W, ex) {
+  const name = h('input', { type: 'text', class: 'pick-q', placeholder: 'Nuovo esercizio', autocomplete: 'off', 'aria-label': 'Nuovo esercizio' });
+  const go = (n, dbId) => {
+    if (!substitute(W, ex, n, dbId)) { name.focus(); return; }
+    store.saveActive(); sheet.close(); render(); toast('Esercizio sostituito: la scheda non cambia', 'ok');
+  };
+  const sheet = openSheet({
+    title: `Sostituisci ${ex.name}`,
+    content: [h('p', { class: 'muted' }, 'Vale solo per oggi. Le serie già fatte restano registrate.'), name,
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go(name.value, null) }, 'Sostituisci'),
+      h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { sheet.close(); pickExercise({ query: name.value, onPick: (x) => { if (substitute(W, ex, x.n, x.id)) { store.saveActive(); render(); } } }); } }, icon('search', 20), ' Cerca nella libreria')],
   });
 }
 
@@ -624,12 +784,19 @@ export function logVideoSet({ name, kg, reps, valid, vel, loss = null, profile, 
 /* Fine allenamento                                                     */
 /* ------------------------------------------------------------------ */
 
+let finishing = false;
 async function finishWorkout() {
   const W = store.getActive();
-  if (!W) return;
+  if (!W || finishing) return;
   // tiene solo ciò che è stato fatto
   const done = W.exercises.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length);
   if (!done.length) { toast('Nessuna serie completata: segna con ✓ quelle fatte, oppure scarta l\'allenamento.', 'error', 5000); return; }
+
+  const open = W.exercises.reduce((a, e) => a + e.sets.filter((s) => !s.done).length, 0);
+  finishing = true;
+  const sure = await askConfirm({ title: 'Terminare l\'allenamento?', text: open ? `${open === 1 ? 'C\'è 1 serie non spuntata: non verrà salvata.' : `Ci sono ${open} serie non spuntate: non verranno salvate.`}` : 'Tutte le serie sono spuntate.', ok: 'Termina', cancel: 'Continua ad allenarti' });
+  finishing = false;
+  if (!sure || store.getActive() !== W) return;
 
   const prs = [];
   for (const e of done) {
@@ -639,6 +806,7 @@ async function finishWorkout() {
   const w = { ...W, exercises: done, endedAt: new Date().toISOString() };
   delete w.rest;
   const saved = store.addWorkout(w);
+  if (!saved) { toast('Salvataggio non riuscito (memoria piena?). L\'allenamento resta aperto: libera spazio e tocca di nuovo «Termina».', 'error', 9000); return; }
   store.setActive(null); releaseScreen(); runTick(); clearInterval(elapsedId);
 
   const rows = rowsFor(saved);
@@ -653,9 +821,11 @@ async function finishWorkout() {
     });
   } else syncText = 'Collega Google Sheets dalle impostazioni per avere il foglio con tutti gli allenamenti.';
 
+  autoBackup();
+
   const nextUp = saved.exercises.map((e) => {
     const hist = exerciseHistory(store.getWorkouts(), exKey(e.name)).at(-1);
-    const s = suggest(e.target, hist, store.getInc());
+    const s = e.scheme ? { text: 'segue la progressione della scheda.' } : saved.test ? { text: 'controlla il massimale.' } : suggest(e.target, hist, store.getInc());
     return h('li', {}, h('b', {}, e.name), h('span', { class: 'muted' }, ` — ${s.text}`));
   });
 
@@ -672,6 +842,7 @@ async function finishWorkout() {
       prs.length ? h('div', { class: 'pr-box' }, h('h3', {}, `${prs.length} ${prs.length === 1 ? 'record' : 'record'} nuovi`),
         h('ul', {}, prs.map((p) => h('li', {}, h('b', {}, p.name), ` — ${p.label}: ${p.type === 'reps' ? p.value : fmtKg(Math.round(p.value * 10) / 10)}${p.type === 'reps' ? ' rep' : p.type === 'vol' ? ' kg' : ' kg'}`)))) : null,
       h('h3', {}, 'Prossima volta'), h('ul', { class: 'next-list' }, nextUp),
+      saved.test ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => offerMaxes({ workout: saved }) }, 'Aggiorna i massimali') : null,
       syncLine, syncText ? h('p', { class: 'hint' }, syncText) : null,
     ],
     foot: h('button', { class: 'btn btn-primary', type: 'button', onclick: (e) => e.currentTarget.closest('dialog').close() }, 'Fatto'),

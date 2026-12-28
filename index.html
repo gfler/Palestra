@@ -121,7 +121,7 @@
 
       <div class="fields">
         <label class="field field-wide"><span>Esercizio</span><input id="exName" type="text" autocomplete="off" value=""  placeholder="Nome dell'esercizio"></label>
-        <label class="field"><span>Carico (kg)</span><input id="load" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0"></label>
+        <label class="field"><span>Carico (kg)</span><input id="load" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></label>
         <label class="field"><span>Note / RPE</span><input id="notes" type="text" autocomplete="off" placeholder="opzionale"></label>
       </div>
 
@@ -316,11 +316,12 @@
       <label class="field field-wide"><span>Incremento di carico suggerito</span>
         <select id="setInc"><option value="1">1 kg</option><option value="1.25">1,25 kg</option><option value="2.5">2,5 kg</option><option value="5">5 kg</option></select></label>
       <div class="dlg-row">
-        <button id="btnBackup" class="btn btn-ghost" type="button">Scarica backup allenamenti</button>
+        <button id="btnBackup" class="btn btn-ghost" type="button">Scarica backup completo</button>
         <button id="btnRestore" class="btn btn-ghost" type="button">Ripristina da backup</button>
       </div>
       <input id="restoreInput" class="sr-only" type="file" accept="application/json,.json">
-      <p class="hint">I dati degli allenamenti stanno su questo telefono: scarica un backup ogni tanto, soprattutto prima di cambiare telefono.</p>
+      <p class="hint">I dati stanno su questo telefono: scarica un backup ogni tanto, soprattutto prima di cambiare telefono. Comprende allenamenti, schede, dieta e impostazioni (non le chiavi segrete né le foto). Il ripristino unisce e non cancella niente.</p>
+      <p class="hint" id="lastBackup" hidden></p>
 
       <h3>App</h3>
       <button id="btnForceUpdate" class="btn btn-ghost" type="button">Forza aggiornamento dell'app</button>

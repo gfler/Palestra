@@ -1,6 +1,6 @@
 // nav.js — barra di navigazione a schede, passaggio tra le viste e collegamento con l'analisi video.
 
-import { $, $$, h, icon, toast } from './dom.js';
+import { $, $$, h, icon, toast, openSheet, askConfirm } from './dom.js';
 import * as store from './store.js';
 import { initTrain, render as renderTrain, setGoPrograms } from './viewTrain.js';
 import { renderPrograms } from './viewPrograms.js';
@@ -12,9 +12,11 @@ import { smoothTabs, autoSmooth } from './kokonut.js';
 import { saveTextFile, onBackButton, isNative } from './native.js';
 import { viewIn, splash } from './motion.js';
 import { glassGuard } from './glass.js';
+import { buildBackup, restoreBackup, backupName, lastAutoBackup } from './backup.js';
+import { onCorrupt, unblock } from './safeStore.js';
 
 const VIEWS = {
-  train: { label: 'Allenamento', icon: 'dumbbell', el: '#v-train', render: renderTrain },
+  train: { label: 'Allenamento', short: 'Allena', icon: 'dumbbell', el: '#v-train', render: renderTrain },
   prog: { label: 'Schede', icon: 'list', el: '#v-prog', render: renderPrograms },
   diet: { label: 'Dieta', icon: 'leaf', el: '#v-diet', render: renderDiet },
   stats: { label: 'Progressi', icon: 'chart', el: '#v-stats', render: renderStats },
@@ -57,11 +59,11 @@ function buildTabbar() {
   const bar = $('#tabbar');
   bar.replaceChildren(...Object.entries(VIEWS).map(([k, v]) => h('button', {
     type: 'button', dataset: { view: k }, 'aria-label': v.label, onclick: () => goto(k),
-  }, icon(v.icon, 22), h('span', {}, v.label), k === 'train' ? h('i', { class: 'tab-dot', hidden: true }) : null)));
+  }, icon(v.icon, 22), h('span', {}, v.short || v.label), k === 'train' ? h('i', { class: 'tab-dot', hidden: true }) : null)));
   smoothTabs(bar, 'button', (b) => b.classList.contains('on'), { cls: 'ind-tab' });
 }
 
-const APP_VERSION = '4.1.2';
+const APP_VERSION = '4.2.0';
 
 function bindSettings() {
   const ver = $('#verLabel');
@@ -82,7 +84,7 @@ function bindSettings() {
   }
   const back = $('#btnBackup');
   if (back) back.addEventListener('click', async () => {
-    try { await saveTextFile(`fulcro-allenamenti-${new Date().toLocaleDateString('sv-SE')}.json`, store.exportBackup()); }
+    try { await saveTextFile(backupName(), buildBackup()); }
     catch (e) { toast(`Backup non riuscito: ${e.message}`, 'error', 5000); }
   });
   if (isNative()) { const fu2 = $('#btnForceUpdate'); if (fu2) fu2.hidden = true; }
@@ -94,12 +96,46 @@ function bindSettings() {
       rin.value = '';
       if (!f) return;
       try {
-        const res = store.importBackup(await f.text());
-        toast(`Ripristino: ${res.workouts} allenamenti e ${res.programs} schede aggiunti`, 'ok', 5000);
+        const res = restoreBackup(await f.text());
+        toast(`Ripristino: ${res.workouts} allenamenti, ${res.programs} schede e ${res.days} giorni di dieta aggiunti`, 'ok', 5000);
         goto(current, { scroll: false, animate: false });
       } catch (e) { toast(e.message, 'error', 5000); }
     });
   }
+}
+
+function paintLastBackup() {
+  const el = $('#lastBackup');
+  if (!el) return;
+  const t = lastAutoBackup();
+  el.hidden = !isNative();
+  el.textContent = t ? `Ultima copia automatica: ${new Date(t).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })} (cartella Documenti/Fulcro, ultime 8).` : 'La copia automatica parte alla fine del prossimo allenamento.';
+}
+
+const CORRUPT_LABEL = { 'fulcro.data': 'allenamenti e schede', 'fulcro.active': 'allenamento in corso', 'fulcro.diet': 'dieta', 'fulcro.queue': 'serie da inviare', 'fulcro.tqueue': 'allenamenti da inviare' };
+function corruptSheet(key, info) {
+  const label = CORRUPT_LABEL[key] || key;
+  openSheet({
+    title: 'Dati illeggibili',
+    content: [h('p', {}, `I dati salvati «${label}» sono rovinati.`),
+      h('p', { class: 'muted' }, info.copyKey ? 'Ne ho tenuto una copia e non sovrascrivo niente finché non decidi tu. Salva il file, poi ripristina un backup dalle impostazioni oppure riparti da vuoto.' : 'La memoria è piena e non posso farne una copia: per non perderli non scrivo niente. Salva il file qui sotto.'),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => saveTextFile(`fulcro-dati-rovinati-${key}.txt`, info.raw, 'text/plain').catch((e) => toast(e.message, 'error')) }, 'Salva il file rovinato'),
+      h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => $('#restoreInput').click() }, 'Ripristina da un backup'),
+      info.copyKey ? h('button', { class: 'btn btn-ghost danger', type: 'button', onclick: async () => {
+        if (await askConfirm({ title: 'Ripartire da vuoto?', text: `La sezione «${label}» torna vuota. La copia rovinata resta sul telefono.`, ok: 'Riparti', danger: true })) { unblock(key); location.reload(); }
+      } }, 'Riparti da vuoto') : null],
+  });
+}
+
+/** Altezze reali di barra in alto e timer: servono per non far coprire niente. */
+function watchHeights() {
+  if (!window.ResizeObserver) return;
+  const watch = (el, name) => el && new ResizeObserver(() => {
+    const v = el.offsetHeight;
+    document.documentElement.style.setProperty(name, `${v ? v + (name === '--resth' ? 8 : 0) : 0}px`);
+  }).observe(el, { box: 'border-box' });
+  watch($('.topbar'), '--toph');
+  watch($('#restbar'), '--resth');
 }
 
 function init() {
@@ -107,6 +143,7 @@ function init() {
   glassGuard();
   buildTabbar();
   initTrain();
+  watchHeights();
   initDiet();
   setGoPrograms(() => goto('prog'));
   onAnalyzeTechnique(({ name, kg, fromProgram }) => {
@@ -115,6 +152,16 @@ function init() {
     toast('Scegli il video della serie: nome e carico sono già compilati.', 'info', 5000);
   });
   bindSettings();
+  onCorrupt(corruptSheet);
+  let warned = 0;
+  window.addEventListener('fulcro:savefail', () => {
+    if (Date.now() - warned < 6000) return;
+    warned = Date.now();
+    toast('Attenzione: non riesco a salvare i dati sul telefono.', 'error', 6000);
+  });
+  // chiede al telefono di non cancellare i dati quando lo spazio scarseggia
+  navigator.storage?.persist?.().catch(() => {});
+  $('#btnSettings')?.addEventListener('click', paintLastBackup);
   // Android: «indietro» chiude prima finestre e pannelli, poi torna ad Allenamento, poi esce
   onBackButton(handleBack);
   // Nel browser/PWA il tasto «indietro» del telefono fa la stessa cosa invece di chiudere l'app

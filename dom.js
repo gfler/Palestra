@@ -115,6 +115,20 @@ export function openSheet({ title, content, foot, onClose, wide = false }) {
   return { el: dlg, body, close: softClose };
 }
 
+/** Domanda sì/no in un pannello. Chiudere (anche con «indietro») vale no. */
+export function askConfirm({ title, text, ok = 'Conferma', cancel = 'Annulla', danger = false }) {
+  return new Promise((resolve) => {
+    let yes = false;
+    const sheet = openSheet({
+      title,
+      content: h('p', { class: 'muted' }, text),
+      foot: [h('button', { class: `btn ${danger ? 'btn-ghost danger' : 'btn-primary'} ask-ok`, type: 'button', onclick: () => { yes = true; sheet.el.close(); } }, ok),
+        h('button', { class: 'btn btn-ghost ask-no', type: 'button', onclick: () => sheet.el.close() }, cancel)],
+      onClose: () => resolve(yes),
+    });
+  });
+}
+
 /** Conferma tenendo premuto (Hold Button di Kokonut UI, portato in kokonut.js). */
 export function confirmTap(btn, _label, action) {
   holdToConfirm(btn, { holdingLabel: 'Tieni premuto…', doneLabel: 'Fatto', onDone: action });

@@ -2,6 +2,9 @@
 //  1. «Apps Script» (consigliato): un piccolo script nel foglio riceve le righe. Nessun login, non scade mai, funziona anche nell'APK.
 //  2. OAuth (Google Identity Services + Sheets API v4): il token dura ~1 ora e va rinnovato.
 
+import { formatWeek } from './meso.js';
+import { load, save, isArr } from './safeStore.js';
+
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
 export const TAB = 'Log_Allenamenti';
@@ -127,6 +130,7 @@ async function gfetch(url, opts = {}, allowInteractive = true) {
   let res;
   try {
     res = await fetch(url, {
+      signal: timeout(30000),
       ...opts,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(opts.headers || {}) },
     });
@@ -143,6 +147,10 @@ async function gfetch(url, opts = {}, allowInteractive = true) {
 }
 
 const enc = encodeURIComponent;
+/** Richieste con scadenza: con una rete che non risponde la coda non resta appesa. */
+const timeout = (ms) => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
+/** Un testo che inizia così verrebbe letto dal foglio come formula. */
+const safeCell = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 function sheetId() {
   const id = parseSpreadsheetId(getSettings().sheetUrl);
   if (!id) throw Object.assign(new Error('Incolla l\'URL completo del Foglio Google nelle impostazioni.'), { code: 'CONFIG' });
@@ -158,14 +166,16 @@ async function scall(payload) {
   const { scriptUrl, scriptKey } = getSettings();
   if (!isScriptUrl(scriptUrl)) throw Object.assign(new Error('Incolla l\'URL dell\'app web di Apps Script nelle impostazioni.'), { code: 'CONFIG' });
   let res;
+  const signal = timeout(45000);
   try {
     // text/plain evita la richiesta preliminare CORS, che Apps Script non gestisce
-    res = await fetch(scriptUrl, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: scriptKey, ...payload }) });
+    res = await fetch(scriptUrl, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: scriptKey, ...payload }), signal });
   } catch {
     throw Object.assign(new Error('Rete non disponibile'), { code: 'OFFLINE' });
   }
   let j = null;
   try { j = await res.json(); } catch { /* risposta HTML: script non pubblicato come app web per «Chiunque» */ }
+  if (!j && signal && signal.aborted) throw Object.assign(new Error('Il foglio non risponde: riprovo più tardi'), { code: 'OFFLINE' });
   if (!j) throw Object.assign(new Error('Lo script non risponde: ripubblicalo come App web con accesso «Chiunque».'), { code: 'ACCESS' });
   if (!j.ok) throw Object.assign(new Error(j.error || 'Errore dello script'), { code: /chiave/i.test(j.error || '') ? 'KEY' : 'API' });
   return j;
@@ -194,12 +204,13 @@ async function pEnsure(tab, header) {
   }
 }
 
-async function pAppend(tab, header, rows) {
+async function pAppend(tab, header, rows, batch) {
   if (!rows.length) return;
-  if (useScript()) { await scall({ op: 'append', tab, header, rows }); return; }
+  // `batch` è ignorato dagli script vecchi; quello nuovo scarta un invio già ricevuto
+  if (useScript()) { await scall({ op: 'append', tab, header, rows, batch }); return; }
   await pEnsure(tab, header);
   await gfetch(`${API}/${sheetId()}/values/${enc(`${tab}!A1`)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, {
-    method: 'POST', body: JSON.stringify({ values: rows }),
+    method: 'POST', body: JSON.stringify({ values: rows.map((r) => r.map(safeCell)) }),
   });
 }
 
@@ -229,8 +240,51 @@ export async function ensureSheetReady(force = false) {
 
 /* ------------------------------ coda e sync ------------------------------ */
 
-export const getQueue = () => lsGet(KEYS.queue, []);
-const setQueue = (q) => lsSet(KEYS.queue, q);
+export const getQueue = () => load(KEYS.queue, [], isArr);
+const setQueue = (q) => save(KEYS.queue, q);
+
+const inFlight = new Map();
+
+/**
+ * Svuota una coda: un solo invio alla volta, toglie solo gli elementi davvero inviati e ripete
+ * finché ne restano. Il pacchetto in volo è salvato con un id: se la risposta si perde, viene
+ * rispedito identico e lo script nuovo lo riconosce.
+ */
+function drain(key, tab, header, toRows) {
+  if (inFlight.has(key)) return inFlight.get(key);
+  const bkey = `${key}.batch`;
+  const run = (async () => {
+    const sent = [];
+    for (let n = 0; n < 20; n++) {
+      const q = load(key, [], isArr);
+      if (!q.length) { localStorage.removeItem(bkey); break; }
+      let b = lsGet(bkey, null);
+      if (!b || !isArr(b.items) || !b.items.length) {
+        b = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, items: q };
+        lsSet(bkey, b);
+      }
+      try {
+        await pAppend(tab, header, b.items.flatMap(toRows), b.id);
+      } catch (e) {
+        // rifiutato dal foglio: non è stato scritto niente, al prossimo giro si riparte dalla coda
+        if (e.code !== 'OFFLINE') localStorage.removeItem(bkey);
+        throw e;
+      }
+      // si confronta ciò che finisce nel foglio: campi interni (es. lo stato «in coda») non contano
+      const sig = (x) => JSON.stringify([x.id, toRows(x)]);
+      const done = new Set(b.items.map(sig));
+      const rest = load(key, [], isArr).filter((x) => !done.has(sig(x)));
+      if (!save(key, rest)) break;
+      localStorage.removeItem(bkey);
+      const waiting = new Set(rest.map((x) => x.id));
+      sent.push(...b.items.map((x) => x.id).filter((id) => !waiting.has(id)));
+      if (!rest.length) break;
+    }
+    return sent;
+  })().finally(() => inFlight.delete(key));
+  inFlight.set(key, run);
+  return run;
+}
 
 export function seriesToRow(s) {
   return [
@@ -256,12 +310,11 @@ export async function flush({ interactive = true } = {}) {
   if (!q.length) return [];
   if (!navigator.onLine) throw Object.assign(new Error('Offline'), { code: 'OFFLINE' });
   if (!isConnected() && !interactive) throw Object.assign(new Error('Serve un tocco per riconnettere Google'), { code: 'AUTH' });
-  await pAppend(TAB, HEADER, q.map(seriesToRow));
-  setQueue([]);
-  if (getSettings().weekly) {
+  const ids = await drain(KEYS.queue, TAB, HEADER, (s) => [seriesToRow(s)]);
+  if (ids.length && getSettings().weekly) {
     try { await updateWeekly(); } catch (e) { console.warn('Riepilogo settimanale non aggiornato', e); }
   }
-  return q.map((x) => x.id);
+  return ids;
 }
 
 /** Mette in coda e prova subito l'invio. Esito: 'saved' | 'queued'. */
@@ -288,13 +341,21 @@ export const isConfigured = () => {
   const st = getSettings();
   return useScript() ? isScriptUrl(st.scriptUrl) : !!(st.clientId && parseSpreadsheetId(st.sheetUrl));
 };
-export const getTrainQueue = () => lsGet(TQ_KEY, []);
+export const getTrainQueue = () => load(TQ_KEY, [], isArr);
 
 /** Mette in coda le righe di un allenamento (idempotente per id). */
 export function enqueueWorkout(id, rows) {
   const q = getTrainQueue().filter((x) => x.id !== id);
   q.push({ id, rows });
-  lsSet(TQ_KEY, q);
+  return save(TQ_KEY, q);
+}
+
+/** Aggiorna un allenamento ancora in coda. false se è già partito (o sta partendo): il foglio non cambia. */
+export function updateQueuedWorkout(id, rows) {
+  const b = lsGet(`${TQ_KEY}.batch`, null);
+  if (b && isArr(b.items) && b.items.some((x) => x.id === id)) return false;
+  if (!getTrainQueue().some((x) => x.id === id)) return false;
+  return enqueueWorkout(id, rows);
 }
 
 export async function flushTraining({ interactive = true } = {}) {
@@ -302,24 +363,26 @@ export async function flushTraining({ interactive = true } = {}) {
   if (!q.length) return [];
   if (!navigator.onLine) throw Object.assign(new Error('Offline'), { code: 'OFFLINE' });
   if (!isConnected() && !interactive) throw Object.assign(new Error('Serve un tocco per riconnettere Google'), { code: 'AUTH' });
-  await pAppend(T_TAB, T_HEADER, q.flatMap((x) => x.rows));
-  lsSet(TQ_KEY, []);
-  return q.map((x) => x.id);
+  return drain(TQ_KEY, T_TAB, T_HEADER, (x) => x.rows);
 }
 
 /* ------------------------------ schede ------------------------------ */
 
 export const PROG_TAB = 'Schede';
+// colonna in più solo se c'è un mesociclo: chi legge le prime dodici non si accorge di niente
+const progression = (e) => (e.plan || []).map((g, i) => `S${i + 1}: ${formatWeek(g)}`).join('; ');
 const PROG_HEADER = ['Scheda', 'Creata', 'Giorno', 'Ordine', 'Esercizio', 'Serie', 'Rep_Min', 'Rep_Max', 'RIR', 'Recupero_s', 'Nota', 'Archiviata'];
 
 /** Una riga per esercizio. «RIR » davanti: senza, il foglio leggerebbe «1-2» come una data. */
 export function programRows(programs) {
   const rows = [];
+  const meso = programs.some((p) => p.meso);
   for (const p of programs) {
     for (const d of p.days) {
       d.exercises.forEach((e, i) => rows.push([
         p.name, p.createdAt, d.name, i + 1, e.name, e.sets, e.repMin, e.repMax,
         e.rir ? `RIR ${e.rir}` : '', e.restSec, e.note || '', p.archivedAt ? 'si' : '',
+        ...(meso ? [p.meso ? progression(e) : ''] : []),
       ]));
     }
   }
@@ -334,9 +397,64 @@ export async function syncPrograms(programs) {
   const st = getSettings();
   const signature = JSON.stringify([st.scriptUrl || st.sheetUrl, rows]);
   if (signature === sent || (!rows.length && !sent)) return false;
-  await writeTab(PROG_TAB, [PROG_HEADER, ...rows]);
+  // nomi già inviati da questo telefono: solo quelle righe si possono riscrivere o togliere
+  let before = lsGet('fulcro.progOwned', null);
+  if (!isArr(before)) { try { before = JSON.parse(sent)[1].map((r) => r[0]); } catch { before = []; } }
+  const names = programs.map((p) => p.name);
+  await chained(PROG_TAB, async () => {
+    await writeTab(PROG_TAB, mergeProgramRows(rows, await readTab(PROG_TAB), new Set([...before, ...names])));
+  });
+  lsSet('fulcro.progOwned', [...new Set(names)]);
   lsSet('fulcro.progSent', signature);
   return true;
+}
+
+/** Le schede presenti solo nel foglio (es. telefono nuovo) restano; quelle di questo telefono si riscrivono. */
+export function mergeProgramRows(local, remote, owned) {
+  const kept = remote.filter((r) => r[0] !== '' && r[0] != null && !owned.has(String(r[0])));
+  const wide = local.some((r) => r.length > PROG_HEADER.length) || kept.some((r) => r[PROG_HEADER.length]);
+  return [wide ? [...PROG_HEADER, 'Progressione'] : PROG_HEADER, ...kept, ...local];
+}
+
+/* ------------------------------ dieta: unione col foglio ------------------------------ */
+
+const cellDay = (v) => { const d = serialToDate(v); return d ? isoDay(d) : null; };
+
+/** Unisce per data: le date di questo telefono vincono, quelle che stanno solo nel foglio restano. */
+export function mergeDietRows(local, remote) {
+  const [header, ...mine] = local;
+  const byDate = new Map();
+  const other = [];
+  for (const r of remote) {
+    const date = cellDay(r[0]);
+    if (!date) { if (r.some((c) => c !== '')) other.push(r); continue; }
+    const row = [date, ...r.slice(1)];
+    // «3/5» (pasti) che il foglio aveva trasformato in data torna testo
+    const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(row[3] ?? ''));
+    if (m) row[3] = `${+m[2]}/${+m[1]}`;
+    byDate.set(date, row);
+  }
+  for (const r of mine) byDate.set(r[0], r);
+  return [header, ...[...byDate.values()].sort((a, b) => String(a[0]).localeCompare(String(b[0]))), ...other];
+}
+
+const chains = new Map();
+/** Legge-e-riscrive uno alla volta per tab. */
+function chained(tab, fn) {
+  const next = (chains.get(tab) || Promise.resolve()).catch(() => {}).then(fn);
+  chains.set(tab, next);
+  return next;
+}
+
+async function readTab(tab) {
+  if (!isConfigured()) throw Object.assign(new Error('Google Sheets non collegato'), { code: 'CONFIG' });
+  if (!useScript()) await ensureTab(sheetId(), tab);
+  return pRead(tab, 'Z');
+}
+
+export function writeDietLog(rows) {
+  // se la lettura fallisce non si scrive: meglio aspettare che cancellare
+  return chained('Dieta_Log', async () => writeTab('Dieta_Log', mergeDietRows(rows, await readTab('Dieta_Log'))));
 }
 
 /* ------------------------------ lettura storico ------------------------------ */
@@ -420,13 +538,13 @@ export function buildSessionText(items, dateLabel) {
       Number.isFinite(s.dev) ? `dev. ${fmtN(s.dev, 0)}%` : null,
       Number.isFinite(s.loss) ? `perdita vel. ${Math.round(s.loss)}%` : null,
     ].filter(Boolean);
-    lines.push(`${i + 1}) ${s.exercise} — ${s.load || 0} kg: ${bits.join(' · ')}`);
+    lines.push(`${i + 1}) ${s.exercise} — ${String(s.load || 0).replace('.', ',')} kg: ${bits.join(' · ')}`);
     if (s.notes) lines.push(`   Note: ${s.notes}`);
     lines.push(`   ${s.verdict}`);
   });
   return lines.join('\n');
 }
-const fmtN = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '–');
+const fmtN = (v, d) => (Number.isFinite(v) ? v.toFixed(d).replace('.', ',') : '–');
 
 export async function copyText(text) {
   try {
@@ -458,6 +576,7 @@ export async function askCoach(apiKey, payload) {
   try {
     res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
       method: 'POST',
+      signal: timeout(30000),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: COACH_PROMPT }] },
@@ -486,6 +605,7 @@ export async function askGemini(apiKey, system, text) {
   try {
     res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
       method: 'POST',
+      signal: timeout(30000),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },

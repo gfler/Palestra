@@ -2,9 +2,11 @@
 
 import { $, h, fmtDay, fmtNum, openSheet } from './dom.js';
 import * as store from './store.js';
-import { exerciseHistory, exKey, isWorking, workoutVolume, workoutSets, muscleIt, fmtKg, records } from './training.js';
-import { lineChart, barChart, heatGrid, hBars } from './charts.js';
-import { loadDb, getDb, resolve } from './exdb.js';
+import { exerciseHistory, exKey, isWorking, workoutVolume, workoutSets, fmtKg, records } from './training.js';
+import { lineChart, barChart, heatGrid } from './charts.js';
+import { muscleCard } from './viewMuscles.js';
+import { mondayOf, addWeeks, weekDiff, weekStreak } from './goals.js';
+import { openRename } from './renameExercise.js';
 import { openWorkoutDetail } from './viewTrain.js';
 import { icon } from './dom.js';
 import { plateau } from './coach.js';
@@ -15,8 +17,6 @@ import { toast } from './dom.js';
 
 const root = () => $('#v-stats');
 const DAY = 86400000;
-const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
-const mondayOf = (t) => { const d = new Date(startOfDay(t)); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
 
 let selKey = null;
 let metric = 'e1rm';
@@ -75,21 +75,21 @@ export function renderStats() {
     h('div', { class: 'kpi' }, h('b', {}, String(last30.reduce((a, w) => a + workoutSets(w), 0))), h('small', {}, 'serie utili'))));
 
   const WEEKS = 12;
-  const m0 = mondayOf(now) - (WEEKS - 1) * 7 * DAY;
+  const m0 = addWeeks(mondayOf(now), -(WEEKS - 1));
   nodes.push(calendarCard(workouts));
 
   // volume settimanale
   const weekVol = new Array(WEEKS).fill(0);
-  for (const w of workouts) { const i = Math.floor((mondayOf(new Date(w.startedAt).getTime()) - m0) / (7 * DAY)); if (i >= 0 && i < WEEKS) weekVol[i] += workoutVolume(w); }
+  for (const w of workouts) { const i = weekDiff(mondayOf(w.startedAt), m0); if (i >= 0 && i < WEEKS) weekVol[i] += workoutVolume(w); }
   nodes.push(h('section', { class: 'card' }, h('h2', {}, 'Volume per settimana'),
-    barChart(weekVol.map((v, i) => ({ label: fmtDay(m0 + i * 7 * DAY), v: Math.round(v), hot: i === WEEKS - 1 })), { unit: 'kg' })));
+    barChart(weekVol.map((v, i) => ({ label: fmtDay(addWeeks(m0, i)), v: Math.round(v), hot: i === WEEKS - 1 })), { unit: 'kg' })));
 
   // per esercizio
   const list = exerciseList(workouts);
   if (!selKey || !list.some((x) => x.key === selKey)) selKey = list[0] && list[0].key;
   if (selKey) nodes.push(exerciseCard(workouts, list));
 
-  nodes.push(muscleCard(last30));
+  nodes.push(muscleCard(workouts));
   r.replaceChildren(...nodes);
 }
 
@@ -136,34 +136,12 @@ function exerciseCard(workouts, list) {
             return h('li', {}, h('span', {}, g.name), h('span', { class: 'muted' }, `${g.sessions} sedute · 1RM ${fmtKg(Math.round(g.first))} → ${fmtKg(Math.round(g.best))} kg`), h('i', { class: pct >= 0 ? 'up' : 'down' }, `${pct >= 0 ? '+' : ''}${pct}%`));
           }))) : null].filter(Boolean));
   }
-  card.append(h('h2', {}, 'Andamento esercizio'), sel, chips, body);
+  const ren = h('button', { class: 'link-btn', type: 'button', onclick: () => {
+    const cur = list.find((x) => x.key === selKey);
+    if (cur) openRename(cur.name, (name) => { selKey = exKey(name); renderStats(); });
+  } }, 'Rinomina o unisci questo esercizio');
+  card.append(h('h2', {}, 'Andamento esercizio'), sel, chips, body, ren);
   paint();
-  return card;
-}
-
-function muscleCard(recent) {
-  const card = h('section', { class: 'card' }, h('h2', {}, 'Serie per muscolo (30 giorni)'));
-  const body = h('div', {});
-  card.append(body);
-  const paint = () => {
-    const counts = new Map();
-    let linked = 0, total = 0;
-    for (const w of recent) for (const e of w.exercises) {
-      const n = e.sets.filter(isWorking).length;
-      if (!n) continue;
-      total++;
-      const { ex } = resolve(e.name, e.dbId);
-      if (!ex || !ex.m.length) continue;
-      linked++;
-      for (const m of ex.m) counts.set(m, (counts.get(m) || 0) + n);
-    }
-    if (!getDb()) { body.replaceChildren(h('p', { class: 'muted' }, 'Carico la libreria per riconoscere i muscoli…')); return; }
-    if (!counts.size) { body.replaceChildren(h('p', { class: 'muted' }, 'Nessun esercizio riconosciuto: collega le immagini dalla scheda dell\'esercizio.')); return; }
-    const items = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([m, v]) => ({ label: muscleIt(m), v }));
-    body.replaceChildren(hBars(items, { unit: '' }), h('p', { class: 'hint' }, `Riconosciuti ${linked} esercizi su ${total}. Conta le serie in cui il muscolo è il principale.`));
-  };
-  paint();
-  if (!getDb()) loadDb().then(paint).catch(() => { body.replaceChildren(h('p', { class: 'muted' }, 'Libreria non raggiungibile: serve internet la prima volta.')); });
   return card;
 }
 
@@ -172,15 +150,6 @@ function muscleCard(recent) {
 let calMonth = (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; })();
 const ymd = (d) => new Date(d).toLocaleDateString('sv-SE');
 const MONTHS = new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric' });
-
-function weekStreak(workouts) {
-  const weeks = new Set(workouts.map((w) => mondayOf(new Date(w.startedAt).getTime())));
-  let cur = mondayOf(Date.now());
-  if (!weeks.has(cur)) cur -= 7 * DAY; // la settimana in corso può ancora riempirsi
-  let n = 0;
-  while (weeks.has(cur)) { n++; cur -= 7 * DAY; }
-  return n;
-}
 
 function calendarCard(workouts) {
   const card = h('section', { class: 'card' });
@@ -210,7 +179,7 @@ function calendarCard(workouts) {
         onclick: list.length ? () => openDay(key, list) : null,
       }, h('span', {}, String(d)), list.length > 1 ? h('em', {}, '×' + list.length) : null));
     }
-    const streak = weekStreak(workouts);
+    const streak = weekStreak(workouts); // settimane con almeno 3 allenamenti
     body.replaceChildren(
       h('div', { class: 'cal-head' },
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Mese precedente', onclick: () => { calMonth = new Date(y, m - 1, 1); paint(); } }, icon('up', 20)),
@@ -219,9 +188,9 @@ function calendarCard(workouts) {
       h('div', { class: 'cal-grid cal-wd' }, ['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((x) => h('span', {}, x))),
       h('div', { class: 'cal-grid' }, cells),
       h('div', { class: 'kpis kpis-3' },
-        h('div', { class: 'kpi' }, h('b', {}, String(count)), h('small', {}, 'allenamenti nel mese')),
-        h('div', { class: 'kpi' }, h('b', {}, String(streak)), h('small', {}, streak === 1 ? 'settimana di fila' : 'settimane di fila')),
-        h('div', { class: 'kpi' }, h('b', {}, String(byDay.size)), h('small', {}, 'giorni totali'))));
+        h('div', { class: 'kpi' }, h('b', {}, String(count)), h('small', {}, 'nel mese')),
+        h('div', { class: 'kpi' }, h('b', {}, String(streak)), h('small', {}, streak === 1 ? 'settimana 3+' : 'settimane 3+')),
+        h('div', { class: 'kpi' }, h('b', {}, String(byDay.size)), h('small', {}, 'in totale'))));
   }
   function openDay(key, list) {
     if (list.length === 1) { openWorkoutDetail(list[0]); return; }
