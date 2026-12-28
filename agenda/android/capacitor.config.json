@@ -1,1 +1,1 @@
-{"appId":"com.gfler.agenda2027","appName":"Agenda 2027","webDir":"www","android":{"backgroundColor":"#140F30"},"plugins":{"SystemBars":{"insetsHandling":"css","initialViewportFitValueHint":"cover","style":"DARK"}}}
+{"appId":"com.gfler.agenda2027","appName":"Agenda","webDir":"www","android":{"backgroundColor":"#140F30"},"plugins":{"SystemBars":{"insetsHandling":"css","initialViewportFitValueHint":"cover","style":"DARK"}}}

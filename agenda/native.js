@@ -8,7 +8,7 @@ async function plugin(name) {
   // blocca la promessa per sempre, quindi va sempre incartato.
   return { p: (plugins[name] ||= core.registerPlugin(name)) };
 }
-export async function saveFile(name, text) {
+export async function saveFile(name, text, mime = 'application/json') {
   if (isNative()) {
     const { p: fs } = await plugin('Filesystem'), { p: share } = await plugin('Share');
     const r = await fs.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
@@ -16,21 +16,21 @@ export async function saveFile(name, text) {
     return;
   }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click();
-}
-/** Promemoria della domenica alle 19. Solo nell'APK. */
-export async function sundayReminder(on) {
-  const { p: n } = await plugin('LocalNotifications');
-  await n.cancel({ notifications: [{ id: 2027 }] });
-  if (!on) return true;
-  if ((await n.requestPermissions()).display !== 'granted') return false;
-  await n.schedule({ notifications: [{ id: 2027, title: 'Riepilogo della settimana', body: 'Com’è andata? Scegli le tre priorità.', isExactNotification: false, schedule: { on: { weekday: 1, hour: 19, minute: 0 }, allowWhileIdle: true } }] });
-  return true;
+  a.href = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 export async function onBack(handler) {
   if (!isNative()) return;
   const { p: app } = await plugin('App');
   app.addListener('backButton', () => { if (!handler()) app.exitApp(); });
+}
+/** Vibrazione breve: 'light' per un tocco, 'success' per un traguardo. */
+export async function haptic(kind) {
+  try {
+    if (!isNative()) { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(kind === 'success' ? [30, 50, 60] : 12); return; }
+    const { p } = await plugin('Haptics');
+    if (kind === 'success') await p.notification({ type: 'SUCCESS' }); else await p.impact({ style: 'LIGHT' });
+  } catch { /* senza vibrazione */ }
 }
 
 /** Calendario del telefono (include gli account Google sincronizzati). Solo nell'APK. */
@@ -46,24 +46,36 @@ export async function phoneAdd(title, start, allDay) {
   await cal.createEventWithPrompt({ title, startDate: start, endDate: start + (allDay ? 864e5 : 36e5), isAllDay: allDay });
 }
 
-/** Promemoria serale: programma i prossimi giorni, saltando quelli in `skip`. */
-export async function eveningReminders(time, skip, ask) {
+const ours = (id) => id === 2027 || (id >= 3000 && id < 6000);
+/** Sostituisce tutte le notifiche dell'agenda con `list`. false = permesso mancante. */
+export async function scheduleAll(list, ask) {
   const { p: n } = await plugin('LocalNotifications');
-  const ids = Array.from({ length: 7 }, (_, i) => ({ id: 3000 + i }));
-  await n.cancel({ notifications: ids });
-  if (!time) return true;
   let state = (await n.checkPermissions()).display;
   if (state !== 'granted' && ask) state = (await n.requestPermissions()).display;
+  const pending = (await n.getPending()).notifications.filter((x) => ours(+x.id)).map((x) => ({ id: +x.id }));
+  if (pending.length) await n.cancel({ notifications: pending });
   if (state !== 'granted') return false;
-  const [hh, mm] = time.split(':').map(Number);
-  const list = ids.map(({ id }, i) => { const at = new Date(); at.setDate(at.getDate() + i); at.setHours(hh, mm, 0, 0); return { id, at }; })
-    .filter((x) => x.at > new Date() && !skip.has(x.at.toLocaleDateString('sv-SE')))
-    .map((x) => ({ id: x.id, title: 'Agenda 2027', body: 'Due minuti: segna com’è andata oggi.', isExactNotification: false, schedule: { at: x.at, allowWhileIdle: true } }));
   if (list.length) await n.schedule({ notifications: list });
   return true;
 }
+
 /** Copia automatica nei Documenti dell'app, una per giorno della settimana. */
 export async function autoBackup(text) {
   const { p: fs } = await plugin('Filesystem');
   await fs.writeFile({ path: `agenda-backup/giorno-${new Date().getDay()}.json`, data: text, directory: 'DATA', encoding: 'utf8', recursive: true });
+}
+export async function listBackups() {
+  if (!isNative()) return [];
+  const { p: fs } = await plugin('Filesystem');
+  let files;
+  try { files = (await fs.readdir({ path: 'agenda-backup', directory: 'DATA' })).files; } catch { return []; }
+  const out = [];
+  for (const f of files) {
+    try {
+      const text = (await fs.readFile({ path: `agenda-backup/${f.name}`, directory: 'DATA', encoding: 'utf8' })).data;
+      const j = JSON.parse(text);
+      out.push({ label: `file ${f.name.replace('.json', '').replace('-', ' ')}`, saved: j.saved || (f.mtime ? new Date(f.mtime).toISOString() : ''), days: Object.keys(j.data.days || {}).length, read: async () => text });
+    } catch { /* copia illeggibile: si salta */ }
+  }
+  return out;
 }
