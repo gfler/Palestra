@@ -30,3 +30,16 @@ export async function onBack(handler) {
   const app = await plugin('App');
   app.addListener('backButton', () => { if (!handler()) app.exitApp(); });
 }
+
+/** Calendario del telefono (include gli account Google sincronizzati). Solo nell'APK. */
+export async function phoneEvents(from, to, ask) {
+  const cal = await plugin('CapacitorCalendar');
+  let state = (await cal.checkPermission({ scope: 'readCalendar' })).result;
+  if (state !== 'granted' && ask) state = (await cal.requestReadOnlyCalendarAccess()).result;
+  if (state !== 'granted') return null;
+  return (await cal.listEventsInRange({ from, to })).result;
+}
+export async function phoneAdd(title, start, allDay) {
+  const cal = await plugin('CapacitorCalendar');
+  await cal.createEventWithPrompt({ title, startDate: start, endDate: start + (allDay ? 864e5 : 36e5), isAllDay: allDay });
+}

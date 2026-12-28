@@ -47,3 +47,19 @@ dialog::backdrop{background:#0009}dialog label{display:block;margin-top:10px}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--gold);color:#2a1a10;font-weight:600;padding:10px 16px;border-radius:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:10;width:max-content;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.ico{display:grid;place-items:center}.ico svg{width:23px;height:23px}
+nav button span.ico{display:grid;margin-bottom:2px}nav button{min-height:48px;border-radius:14px}
+nav button[aria-current=page] svg{animation:pop .35s}
+.icon{display:grid;place-items:center;width:44px;height:44px}
+button{min-height:44px}
+.month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px;text-align:center}
+.wd{color:var(--mute);font-size:.8rem}
+.cell{aspect-ratio:1/1.12;min-height:44px;padding:2px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-width:1.5px;border-color:transparent;background:#ffffff0d}
+.cell b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-variant-numeric:tabular-nums;background:radial-gradient(closest-side,var(--dusk) 76%,transparent 78%),conic-gradient(var(--mint) calc(var(--q)*1%),transparent 0)}
+.cell.now b{color:var(--gold);text-decoration:underline}.cell.sel{border-color:var(--gold);background:#ffd36e22}.cell.exam-day{border-color:var(--coral)}
+.dots{display:flex;gap:3px;height:5px}.dots i{width:5px;height:5px;border-radius:50%;background:var(--gold)}.dots i.g{background:var(--mint)}
+.event{display:flex;gap:12px;margin:8px 0}.event b{min-width:52px;color:var(--gold);font-variant-numeric:tabular-nums}
+.row input[type=time]{width:110px;flex:none}
+.plus{position:fixed;transform:translate(-50%,-50%);color:var(--gold);font:800 1.4rem Disp,sans-serif;pointer-events:none;z-index:9;text-shadow:0 2px 8px #000a;animation:rise 1s ease-out forwards}
+@keyframes rise{to{transform:translate(-50%,-190%) scale(1.15);opacity:0}}

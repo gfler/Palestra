@@ -1,5 +1,6 @@
 import { setScene } from './scene.js';
-import { isNative, saveFile, sundayReminder, onBack } from './native.js';
+import { isNative, saveFile, sundayReminder, onBack, phoneEvents, phoneAdd } from './native.js';
+import { icon } from './icons.js';
 
 const KEY = 'agenda2027.v1';
 const HABITS = [
@@ -68,6 +69,33 @@ function calendarLink(title, date, weekly) {
   return `https://calendar.google.com/calendar/render?${p}`;
 }
 
+/* ---------- calendario del telefono ---------- */
+let phone = null, month = Math.max(0, iso(new Date()).startsWith('2027') ? new Date().getMonth() : 0);
+function toDays(list) {
+  const out = [];
+  for (const ev of list) {
+    // Gli eventi di un giorno intero sono salvati a mezzanotte UTC e finiscono il giorno dopo.
+    const fmt = (t) => (ev.isAllDay ? new Date(t).toISOString().slice(0, 10) : iso(new Date(t)));
+    const first = fmt(ev.startDate), last = fmt(Math.max(ev.startDate, ev.endDate - 1));
+    const time = ev.isAllDay ? '' : new Date(ev.startDate).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    for (let d = first, n = 0; d <= last && n < 60; d = shift(d, 1), n++) out.push({ date: d, time: n ? '' : time, title: ev.title || 'Senza titolo' });
+  }
+  return out;
+}
+async function loadPhone(ask) {
+  if (!isNative()) return;
+  try {
+    const list = await phoneEvents(new Date(2026, 11, 1).getTime(), new Date(2028, 0, 1).getTime(), ask);
+    if (list) { phone = toDays(list); render(); } else if (ask) toast('Consenti il calendario nelle impostazioni di Android');
+  } catch (e) { if (ask) toast(`Calendario non disponibile: ${e.message}`); }
+}
+const eventsOn = (d) => (phone || S.sync.events || []).filter((x) => x.date === d).sort((a, b) => a.time.localeCompare(b.time));
+async function addEvent(date, title, time) {
+  if (!isNative()) { window.open(calendarLink(title, date), '_blank', 'noopener'); return; }
+  const start = time ? new Date(`${date}T${time}`).getTime() : Date.parse(`${date}T00:00:00Z`);
+  try { await phoneAdd(title, start, !time); } catch { toast('Non riesco ad aprire il calendario'); }
+}
+
 /* ---------- calcoli ---------- */
 const rec = (d) => S.days[d] || {};
 const level = (e) => (e >= 70 ? [2, 'Giornata piena. Ci sta tutto.', '--mint'] : e >= 35 ? [3, 'Mezza giornata. Resta ciò che conta.', '--gold'] : [4, 'Basso consumo. Poche cose, poi riposo.', '--coral']);
@@ -110,11 +138,13 @@ const dayPicker = (step) => h('div', { className: 'days' },
 function viewOggi() {
   const r = rec(day), e = r.energy ?? 80, [col, msg] = level(e);
   const hidden = HABITS.length - plan(day).length;
-  const events = (S.sync.events || []).filter((x) => x.date === day);
-  const toggle = (id) => {
+  const events = eventsOn(day);
+  const toggle = (id, ev) => {
+    const px = ev.clientX, py = ev.clientY, from = progress();
     if (id === 'gym' && gymDays.has(day)) return toast('Spuntata da Fulcro');
     const d = (S.days[day] ||= {}); d.done ||= {}; const before = ratio(day);
     d.done[id] = !d.done[id]; save(); render();
+    climbed(px, py, Math.round((progress() - from) * 4810));
     const x = HABITS.find((y) => y[0] === id), wk = `${monday(day)}-${id}`;
     if (d.done[id] && count(day, id) >= goal(x) && !S.won[wk]) { S.won[wk] = 1; save(); party(`Traguardo della settimana: ${x[1]}!`); }
     else if (before < 1 && ratio(day) >= 1) party('Piano di oggi completato!');
@@ -129,7 +159,7 @@ function viewOggi() {
           oninput: (ev) => { const v = +ev.target.value; (S.days[day] ||= {}).energy = v; $('#ring').style.setProperty('--p', v); $('#pct').textContent = `${v}%`; $('#mode').textContent = level(v)[1]; paint(); },
           onchange: () => { save(); render(); } })))),
     card(h('div', { className: 'row sp' }, h('h2', {}, 'Oggi'), h('span', { className: 'mute' }, `${Math.round(ratio(day) * 100)}% del piano`)),
-      HABITS.filter((x) => x[col] !== null || showAll || done(day, x[0])).map((x) => h('button', { className: 'hab', ariaPressed: String(done(day, x[0])), onclick: () => toggle(x[0]) },
+      HABITS.filter((x) => x[col] !== null || showAll || done(day, x[0])).map((x) => h('button', { className: 'hab', ariaPressed: String(done(day, x[0])), onclick: (ev) => toggle(x[0], ev) },
         h('i', {}, '✓'), h('span', {}, h('b', {}, x[1]), h('small', {}, x[0] === 'gym' && gymDays.has(day) ? 'Fatto, registrato in Fulcro' : x[col] || 'Oggi puoi saltarla')))),
       hidden ? h('p', { className: 'mute' }, 'Quello che salti oggi non è un fallimento.') : null,
       hidden ? h('button', { onclick: () => { showAll = !showAll; render(); } }, showAll ? 'Nascondi le extra' : 'Mostra tutte') : null),
@@ -191,6 +221,34 @@ function viewSvago() {
       : h('p', { className: 'mute' }, 'Aggiungi la serie, il libro o il gioco che hai in corso.')),
   ];
 }
+function viewCalendario() {
+  const first = iso(new Date(2027, month, 1, 12)), len = new Date(2027, month + 1, 0).getDate();
+  const today = iso(new Date());
+  if (!day.startsWith(first.slice(0, 7))) day = today.startsWith(first.slice(0, 7)) ? today : first;
+  const move = (n) => () => { month = (month + n + 12) % 12; render(); };
+  const cells = ['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((x) => h('span', { className: 'wd' }, x));
+  for (let i = 0; i < (at(first).getDay() + 6) % 7; i++) cells.push(h('span'));
+  for (let n = 0; n < len; n++) {
+    const d = shift(first, n), q = S.days[d] || gymDays.has(d) ? ratio(d) : 0, ev = eventsOn(d), exam = S.exams.some((x) => x.date === d);
+    cells.push(h('button', { className: `cell${d === day ? ' sel' : ''}${d === today ? ' now' : ''}${exam ? ' exam-day' : ''}`, style: `--q:${q * 100}`, ariaLabel: `${long(d)}, ${ev.length} eventi`, ariaPressed: String(d === day), onclick: () => { day = d; render(); } },
+      h('b', {}, n + 1), h('span', { className: 'dots' }, ev.slice(0, 3).map(() => h('i')), gymDays.has(d) || rec(d).done?.gym ? h('i', { className: 'g' }) : null)));
+  }
+  const title = h('input', { placeholder: 'Nuovo evento', ariaLabel: 'Titolo del nuovo evento' });
+  const time = h('input', { type: 'time', ariaLabel: 'Ora, facoltativa' });
+  const events = eventsOn(day), exams = S.exams.filter((x) => x.date === day), ok = HABITS.filter((x) => done(day, x[0])).map((x) => x[1]);
+  return [
+    card(h('div', { className: 'row sp' }, h('button', { ariaLabel: 'Mese precedente', onclick: move(-1) }, '‹'), h('h2', { style: 'margin:0;text-transform:capitalize' }, at(first).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })), h('button', { ariaLabel: 'Mese successivo', onclick: move(1) }, '›')),
+      h('div', { className: 'month' }, cells), h('p', { className: 'mute' }, 'L’anello verde è quanto hai completato. Punti oro: eventi. Punto verde: palestra. Bordo corallo: esame.')),
+    isNative() && !phone ? card(h('h2', {}, 'Il tuo calendario'), h('p', {}, 'Consenti la lettura per vedere qui gli eventi del telefono, compresi quelli del tuo account Google.'), h('button', { className: 'primary', onclick: () => loadPhone(true) }, 'Collega il calendario')) : null,
+    card(h('h2', { style: 'text-transform:capitalize' }, long(day)),
+      events.length ? events.map((x) => h('p', { className: 'event' }, h('b', {}, x.time || 'Giorno'), h('span', {}, x.title))) : h('p', { className: 'mute' }, 'Nessun evento.'),
+      exams.map((x) => h('p', { className: 'event' }, h('b', {}, 'Esame'), h('span', {}, x.name || 'Da nominare'))),
+      ok.length ? h('p', { className: 'mute' }, `Fatto: ${ok.join(', ')}.`) : null,
+      h('div', { className: 'item' }, title), h('div', { className: 'row item' }, time, h('button', { className: 'primary', onclick: () => (title.value.trim() ? addEvent(day, title.value.trim(), time.value) : toast('Scrivi il titolo dell’evento')) }, 'Aggiungi')),
+      h('p', {}, h('button', { onclick: () => go('oggi') }, 'Apri la giornata'))),
+    ...viewAnno(),
+  ];
+}
 function viewAnno() {
   const lit = yearDays().filter((d) => ratio(d) > 0);
   const cells = [];
@@ -224,7 +282,7 @@ function settings() {
 }
 
 /* ---------- guscio ---------- */
-const VIEWS = { oggi: ['Oggi', '☀', viewOggi], settimana: ['Settimana', '▦', viewSettimana], studio: ['Studio', '⚗', viewStudio], svago: ['Svago', '♫', viewSvago], anno: ['Anno', '⛰', viewAnno] };
+const VIEWS = { oggi: ['Oggi', 'sun', viewOggi], settimana: ['Settimana', 'week', viewSettimana], studio: ['Studio', 'study', viewStudio], svago: ['Svago', 'play', viewSvago], calendario: ['Calendario', 'calendar', viewCalendario] };
 function paint() {
   const e = rec(day).energy ?? 80, p = progress();
   document.body.style.setProperty('--e', `var(${level(e)[2]})`);
@@ -234,15 +292,26 @@ function paint() {
   $('#camp').textContent = p >= 1 ? 'Sei in vetta.' : `Prossima lanterna tra ${Math.max(1, Math.round(((camp + 1) / 12 - p) * 4810))} m`;
 }
 function render() {
-  $('#hero').classList.toggle('small', tab !== 'oggi' && tab !== 'anno');
+  $('#hero').classList.toggle('small', tab !== 'oggi');
   $('#view').replaceChildren(...VIEWS[tab][2]().flat().filter(Boolean));
-  $('#tabs').replaceChildren(...Object.entries(VIEWS).map(([k, [label, icon]]) => h('button', { ariaCurrent: k === tab ? 'page' : 'false', onclick: () => go(k) }, h('span', {}, icon), label)));
+  $('#tabs').replaceChildren(...Object.entries(VIEWS).map(([k, [label, glyph]]) => h('button', { ariaCurrent: k === tab ? 'page' : 'false', onclick: () => go(k) }, icon(glyph), label)));
   paint();
 }
-function go(k) { tab = k; scrollTo(0, 0); render(); }
+function go(k) {
+  tab = k; scrollTo(0, 0); render();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('#view').animate([{ opacity: 0.2, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.7,.2,1)' });
+}
+// «+ metri» che sale dal tocco: si vede che la spunta porta in alto.
+function climbed(x, y, metres) {
+  if (metres < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const e = h('div', { className: 'plus', style: `left:${x}px;top:${y}px` }, `+${metres} m`);
+  document.body.append(e); setTimeout(() => e.remove(), 1000);
+}
 $('#gear').onclick = settings;
+$('#gear').replaceChildren(icon('gear'));
 render();
 sync(false);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { gymDays = fulcroDates(); render(); sync(false); } });
+loadPhone(false);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { gymDays = fulcroDates(); render(); sync(false); loadPhone(false); } });
 onBack(() => { if ($('#sheet').open) { $('#sheet').close(); return true; } if (tab !== 'oggi') { go('oggi'); return true; } return false; });
 if ('serviceWorker' in navigator && !isNative() && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

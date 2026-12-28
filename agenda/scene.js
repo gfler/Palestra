@@ -41,6 +41,21 @@ function draw(now) {
   g.shadowBlur = 35; g.shadowColor = k > .34 ? '#ffd36e' : '#cfd6ff';
   g.fillStyle = k > .34 ? '#ffd36e' : '#e8ecff';
   g.beginPath(); g.arc(sx, sy, 20, 0, 7); g.fill(); g.shadowBlur = 0;
+  // aurora nelle sere stanche, nuvole nelle giornate piene
+  for (let j = 0; j < 3; j++) {
+    g.strokeStyle = `rgba(99,230,180,${(1 - k) * .16})`; g.lineWidth = 14 - j * 3; g.beginPath();
+    for (let x = 0; x <= W + 20; x += 20) g.lineTo(x, H * (.2 + j * .06) + Math.sin(x / 60 + t * .5 + j * 2) * 14);
+    g.stroke();
+  }
+  g.fillStyle = `rgba(255,255,255,${.06 + k * .12})`;
+  for (let j = 0; j < 4; j++) {
+    const cx = ((rnd(j + 40) * W + t * (4 + j * 2)) % (W + 140)) - 70, cy = H * (.14 + rnd(j + 50) * .3);
+    g.beginPath();
+    [[0, 0, 13], [18, -6, 16], [38, 0, 12], [20, 3, 14]].forEach(([dx, dy, r]) => { g.moveTo(cx + dx + r, cy + dy); g.arc(cx + dx, cy + dy, r, 0, 7); });
+    g.fill();
+  }
+  const s = (t % 9) / .9; // stella cadente ogni tanto
+  if (s < 1 && k < .7) { g.strokeStyle = `rgba(255,255,255,${1 - s})`; g.lineWidth = 2; g.beginPath(); const x = W * (.35 + s * .35), y = H * (.08 + s * .18); g.moveTo(x, y); g.lineTo(x - 26, y - 13); g.stroke(); }
   ridge(.74, .2, 1, mix([42, 30, 92], [128, 84, 160], k), t * 2);
   // vetta
   const px = W * .74, py = H * .34;
@@ -49,6 +64,11 @@ function draw(now) {
   g.fillStyle = '#f4f1ff'; g.beginPath(); g.moveTo(px, py);
   [[.83, .47], [.78, .45], [.74, .5], [.7, .45], [.66, .47]].forEach(([x, y]) => g.lineTo(W * x, H * y)); g.fill();
   ridge(.95, .12, 4, '#1d1548', t * 5);
+  g.fillStyle = '#140f36';
+  for (let j = 0; j < 14; j++) {
+    const x = rnd(j + 70) * W * .5, y = H * (.9 + rnd(j + 80) * .12), s2 = 14 + rnd(j + 90) * 20;
+    g.beginPath(); g.moveTo(x, y - s2); g.lineTo(x + s2 * .35, y); g.lineTo(x - s2 * .35, y); g.fill();
+  }
   // sentiero e lanterne
   g.setLineDash([3, 6]); g.strokeStyle = '#ffffff66'; g.lineWidth = 2; g.beginPath();
   PATH.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x * W, y * H)); g.stroke(); g.setLineDash([]);
@@ -67,8 +87,10 @@ function draw(now) {
   g.fillStyle = '#ff8a68'; g.fillRect(x - 5, y - 18 + b, 10, 13);
   g.fillStyle = '#ffd9bd'; g.beginPath(); g.arc(x, y - 23 + b, 6, 0, 7); g.fill();
   g.strokeStyle = '#f4f1ff'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x - 2, y - 5); g.lineTo(x - 5, y + 3); g.moveTo(x + 2, y - 5); g.lineTo(x + 5, y + 3); g.stroke();
+  // nell'aria: neve, petali, lucciole o foglie secondo la stagione
+  const m = new Date().getMonth(), season = m < 2 || m === 11 ? '#ffffff' : m < 5 ? '#ffb7c9' : m < 8 ? '#ffe58a' : '#ff9d5c';
   for (let i = 0; i < 40; i++) {
-    g.globalAlpha = .5; g.fillStyle = '#fff';
+    g.globalAlpha = .6; g.fillStyle = season;
     g.fillRect((rnd(i + 7) * W + Math.sin(t + i) * 12) % W, (rnd(i + 3) * H + t * (8 + rnd(i) * 14)) % H, 2, 2);
   }
   g.globalAlpha = 1;
