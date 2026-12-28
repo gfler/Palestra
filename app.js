@@ -1149,17 +1149,25 @@ $('#layerChips').replaceChildren(...LAYERS.map((l) => h('label', {},
 
 function updateBadge() {
   const b = $('#syncBadge');
-  const q = sheets.getQueue();
-  const st = sheets.getSettings();
-  let state_ = 'idle', text = 'Configura Sheets';
-  if (q.length) { state_ = 'queued'; text = `${q.length} in coda`; }
-  else if (state.lastSaved) { state_ = 'saved'; text = 'Salvato'; }
-  else if (sheets.isConnected()) { state_ = 'idle'; text = 'Sheets'; }
-  else if (sheets.isConfigured()) { state_ = 'off'; text = 'Non connesso'; }
-  else state_ = 'off';
+  const q = sheets.getQueue().length + sheets.getTrainQueue().length;
+  const link = sheets.linkState();
+  let state_ = 'off', text = 'Configura Sheets';
+  if (link && !link.ok) { state_ = 'error'; text = 'Errore Sheets'; }
+  else if (q) { state_ = 'queued'; text = `${q} in coda`; }
+  else if (sheets.isConfigured() && link) { state_ = 'saved'; text = 'Sheets'; }
+  else if (sheets.isConfigured()) text = 'Non verificato';
   b.setAttribute('aria-label', `Google Sheets: ${text}`);
   rollStatus(b, state_, text);
 }
+
+/** Chiede allo script se risponde: il pallino verde deve dire il vero anche all'apertura. */
+function checkSheets() {
+  if (sheets.method() === 'script' && sheets.isConfigured() && navigator.onLine) {
+    sheets.connect({ interactive: false }).catch(() => {}).then(updateBadge);
+  }
+}
+window.addEventListener('fulcro:sheets', updateBadge);
+window.addEventListener('online', checkSheets);
 
 function setSeriesStatus(kind, text) {
   const el = $('#seriesStatus');
@@ -1230,8 +1238,11 @@ $('#btnDiscard').addEventListener('click', () => {
 });
 
 $('#syncBadge').addEventListener('click', async () => {
-  if (sheets.getQueue().length) {
+  const link = sheets.linkState();
+  if (link && !link.ok) { openSettings(); $('#connectMsg').textContent = explain(link); return; }
+  if (sheets.getQueue().length || sheets.getTrainQueue().length) {
     try {
+      await sheets.flushTraining({ interactive: true });
       const ids = await sheets.flush({ interactive: true });
       if (ids.length) { state.lastSaved = true; markSaved(ids); toast(`${ids.length} serie sincronizzate`, 'ok'); }
     } catch (e) { toast(explain(e), 'error', 5000); }
@@ -1407,6 +1418,7 @@ dlg.addEventListener('close', () => {
     if (hv >= 120 && hv <= 230) { if (hv !== getHeight()) { setHeight(hv); if (state.raw) recompute(false); } }
     toast('Impostazioni salvate', 'ok');
     updateBadge();
+    checkSheets();
     if (state.analysis) $('#btnAi').hidden = !(sheets.getSettings().geminiKey && state.analysis.summary.total);
   }
   dlg.returnValue = '';
@@ -1512,6 +1524,7 @@ window.fulcroTech = {
 };
 renderSession();
 updateBadge();
+checkSheets();
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !isNative()) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW non registrato', e)));

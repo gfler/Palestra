@@ -197,7 +197,7 @@ test('sw.js cancella solo le cache di Fulcro', async () => {
   const on = {}, deleted = [];
   vm.runInNewContext(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), {
     self: { addEventListener: (k, f) => { on[k] = f; }, clients: { claim() {} }, location: {} },
-    caches: { keys: async () => ['fulcro-shell-v15', 'fulcro-runtime-v16', 'agenda-v3'], delete: async (k) => deleted.push(k) },
+    caches: { keys: async () => ['fulcro-shell-v15', 'fulcro-runtime-v17', 'agenda-v3'], delete: async (k) => deleted.push(k) },
   });
   let p; on.activate({ waitUntil: (x) => { p = x; } }); await p;
   assert.deepEqual(deleted, ['fulcro-shell-v15']);

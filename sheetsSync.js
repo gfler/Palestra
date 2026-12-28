@@ -30,6 +30,7 @@ const KEYS = {
   queue: 'fulcro.queue',
   scriptUrl: 'fulcro.scriptUrl',
   scriptKey: 'fulcro.scriptKey',
+  link: 'fulcro.sheetsLink',
 };
 
 /** Nell'APK (Capacitor) il login Google in WebView è bloccato: si usa solo Apps Script. */
@@ -71,6 +72,19 @@ export function saveSettings(s) {
 export function parseSpreadsheetId(url) {
   const m = /spreadsheets\/d\/([a-zA-Z0-9-_]+)/.exec(url || '');
   return m ? m[1] : null;
+}
+
+/* ------------------------------ stato del collegamento ------------------------------ */
+
+const linkSig = () => { const s = getSettings(); return JSON.stringify([s.scriptUrl, s.scriptKey, s.sheetUrl]); };
+/** Esito dell'ultima risposta del foglio, valido solo per le impostazioni con cui è stato ottenuto. */
+export function linkState() {
+  const l = lsGet(KEYS.link, null);
+  return l && l.sig === linkSig() ? l : null;
+}
+function setLink(ok, error) {
+  lsSet(KEYS.link, { sig: linkSig(), ok, code: (error && error.code) || '', message: (error && error.message) || '' });
+  if (typeof window !== 'undefined' && window.dispatchEvent) window.dispatchEvent(new Event('fulcro:sheets'));
 }
 
 /* ------------------------------ autenticazione ------------------------------ */
@@ -143,6 +157,7 @@ async function gfetch(url, opts = {}, allowInteractive = true) {
     try { const j = await res.json(); msg = (j.error && j.error.message) || msg; } catch { /* corpo non JSON */ }
     throw Object.assign(new Error(msg), { code: res.status === 403 || res.status === 404 ? 'ACCESS' : 'API' });
   }
+  setLink(true);
   return res.json();
 }
 
@@ -176,8 +191,17 @@ async function scall(payload) {
   let j = null;
   try { j = await res.json(); } catch { /* risposta HTML: script non pubblicato come app web per «Chiunque» */ }
   if (!j && signal && signal.aborted) throw Object.assign(new Error('Il foglio non risponde: riprovo più tardi'), { code: 'OFFLINE' });
-  if (!j) throw Object.assign(new Error('Lo script non risponde: ripubblicalo come App web con accesso «Chiunque».'), { code: 'ACCESS' });
-  if (!j.ok) throw Object.assign(new Error(j.error || 'Errore dello script'), { code: /chiave/i.test(j.error || '') ? 'KEY' : 'API' });
+  if (!j) {
+    const err = Object.assign(new Error('Lo script non risponde: ripubblicalo come App web con accesso «Chiunque».'), { code: 'ACCESS' });
+    setLink(false, err);
+    throw err;
+  }
+  if (!j.ok) {
+    const err = Object.assign(new Error(j.error || 'Errore dello script'), { code: /chiave/i.test(j.error || '') ? 'KEY' : 'API' });
+    if (err.code === 'KEY') setLink(false, err);
+    throw err;
+  }
+  setLink(true);
   return j;
 }
 
@@ -281,7 +305,11 @@ function drain(key, tab, header, toRows) {
       if (!rest.length) break;
     }
     return sent;
-  })().finally(() => inFlight.delete(key));
+  })().finally(() => {
+    inFlight.delete(key);
+    // la coda è cambiata: il pallino in alto va ridisegnato
+    if (typeof window !== 'undefined' && window.dispatchEvent) window.dispatchEvent(new Event('fulcro:sheets'));
+  });
   inFlight.set(key, run);
   return run;
 }
